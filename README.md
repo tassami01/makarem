@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MAKAREM — plateforme de réservation
 
-## Getting Started
+Site de réservation et (bientôt) espace de gestion du motel MAKAREM, Bouzaréah (Alger).
 
-First, run the development server:
+- **Stack** : Next.js 16 (App Router, Cache Components) · TypeScript · Tailwind CSS 4 · Supabase (Postgres, Auth, Storage) · Vercel
+- **Langue** : français (par défaut, `/fr`). Architecture prête pour l'arabe (RTL) : textes dans `src/lib/i18n/dictionaries`, propriétés CSS logiques (`ms-`, `pe-`, `start-`…).
+
+## Démarrer
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # puis remplir les valeurs
+npm install
+npm run dev                  # http://localhost:3000
+npm test                     # tests unitaires
+npm run typecheck && npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Moteur de réservation
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Toute la logique critique est dans la base (`supabase/migrations`) :
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Élément | Où |
+| --- | --- |
+| Prix par nuit (tarif de base + règles saisonnières / jours de semaine) | `nightly_price`, `quote_stay` |
+| Règles de séjour (dates passées, durée min/max, horizon) | `assert_valid_stay` |
+| Disponibilité | `search_availability`, `public_unavailable_nights` |
+| Création atomique d'une réservation | `create_reservation` |
+| Anti double réservation | contrainte d'exclusion `reservations_no_overlap` (une chambre ne peut pas avoir deux séjours actifs qui se chevauchent) |
+| Gestion (statuts, modifications, blocages, statistiques) | fonctions `admin_*` (réservées aux administrateurs) |
 
-## Learn More
+Le client choisit un **type de chambre** ; la base attribue une **chambre physique** libre. Le prix est toujours recalculé côté base : si le prix affiché a changé, la réservation est refusée avec `MKR_PRICE_CHANGED`.
 
-To learn more about Next.js, take a look at the following resources:
+Le site public utilise uniquement la **clé publishable** ; la sécurité repose sur Row Level Security et sur la validation dans les fonctions. La **clé secrète** n'est utilisée que par l'envoi WhatsApp.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## WhatsApp
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Le bouton « Nous écrire sur WhatsApp » (lien `wa.me`) apparaît dès qu'un numéro est saisi dans les paramètres.
+- Les notifications automatiques passent par l'API WhatsApp Business Cloud (Meta). Chaque message est enregistré dans `notifications` avec son vrai statut : `not_configured`, `queued`, `sent` (uniquement si Meta renvoie un identifiant) ou `failed`.
+- À configurer : `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, et deux modèles approuvés :
+  - `WHATSAPP_TEMPLATE_ADMIN_NEW_BOOKING` — 9 variables : référence, client, téléphone, chambre, arrivée, départ, nuits, voyageurs, total.
+  - `WHATSAPP_TEMPLATE_CUSTOMER_STATUS` — 3 variables : client, référence, statut.
 
-## Deploy on Vercel
+## Contenu provisoire
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Aucun prix, service ou règle n'est inventé : tant qu'une information n'est pas saisie, le site affiche un état « bientôt disponible ». Les photos provisoires sont définies dans `src/lib/placeholders.ts` et marquées « Contenu provisoire ».

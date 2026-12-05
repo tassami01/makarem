@@ -1,26 +1,143 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * MAKAREM design tokens — dark, warm, quiet luxury.
+ * Change the brand here; components only use these names.
+ */
+@theme {
+  --color-ink: #0d0c0a;          /* page background */
+  --color-night: #141210;        /* sections */
+  --color-coal: #1c1915;         /* cards, inputs */
+  --color-smoke: #2a2620;        /* raised surfaces, borders on hover */
+  --color-line: rgb(236 228 214 / 0.12);
+  --color-ivory: #efe8dc;        /* primary text */
+  --color-sand: #b9b0a2;         /* secondary text */
+  --color-mist: #8a8276;         /* tertiary text */
+  --color-gold: #c4a36e;         /* accent */
+  --color-gold-light: #dcc497;
+  --color-gold-deep: #9c7f4f;
+  --color-success: #8fb39a;
+  --color-warning: #d6b26a;
+  --color-danger: #d48a7f;
+
+  --font-display: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-sans: var(--font-jost), "Jost", system-ui, sans-serif;
+  --font-arabic: var(--font-jost), "Noto Kufi Arabic", system-ui, sans-serif;
+
+  --tracking-luxe: 0.22em;
+  --ease-luxe: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    background: var(--color-ink);
+    color: var(--color-ivory);
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-weight: 300;
+    line-height: 1.65;
+  }
+  html[dir="rtl"] body {
+    font-family: var(--font-arabic);
+  }
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+  }
+  ::selection {
+    background: var(--color-gold);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 1px solid var(--color-gold);
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .eyebrow {
+    font-family: var(--font-sans);
+    font-size: 0.72rem;
+    font-weight: 400;
+    letter-spacing: var(--tracking-luxe);
+    text-transform: uppercase;
+    color: var(--color-gold);
+  }
+  .display {
+    font-family: var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 3rem;
+    padding-inline: 1.75rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    transition: background-color 300ms var(--ease-luxe), color 300ms var(--ease-luxe),
+      border-color 300ms var(--ease-luxe), opacity 300ms;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-gold { background: var(--color-gold); color: var(--color-ink); }
+  .btn-gold:not(:disabled):hover { background: var(--color-gold-light); }
+  .btn-outline { border: 1px solid var(--color-line); color: var(--color-ivory); }
+  .btn-outline:not(:disabled):hover { border-color: var(--color-gold); color: var(--color-gold-light); }
+  .btn-ghost { color: var(--color-sand); padding-inline: 0.5rem; }
+  .btn-ghost:hover { color: var(--color-gold-light); }
+
+  .field {
+    width: 100%;
+    min-height: 3rem;
+    background: var(--color-coal);
+    border: 1px solid var(--color-line);
+    padding: 0.75rem 1rem;
+    color: var(--color-ivory);
+    font-size: 0.95rem;
+    transition: border-color 200ms;
+  }
+  .field::placeholder { color: var(--color-mist); }
+  .field:focus { outline: none; border-color: var(--color-gold); }
+  .field[aria-invalid="true"] { border-color: var(--color-danger); }
+  .label {
+    display: block;
+    margin-block-end: 0.5rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-sand);
+  }
+  .hairline { border-color: var(--color-line); }
+  .gold-rule {
+    display: block;
+    width: 3rem;
+    height: 1px;
+    background: var(--color-gold);
+  }
 }
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-rise { animation: rise 900ms var(--ease-luxe) both; }
+.delay-1 { animation-delay: 120ms; }
+.delay-2 { animation-delay: 240ms; }
+.delay-3 { animation-delay: 360ms; }
