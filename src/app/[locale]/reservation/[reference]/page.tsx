@@ -12,6 +12,7 @@ import type { ReservationStatus } from "@/lib/data/types";
 import { LookupForm } from "@/components/booking/lookup-form";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { WhatsAppIcon } from "@/components/site/whatsapp-icon";
+import { PageTransition } from "@/components/ui/page-transition";
 
 export const metadata: Metadata = { title: "Ma réservation", robots: { index: false } };
 
@@ -19,11 +20,13 @@ type Props = PageProps<"/[locale]/reservation/[reference]">;
 
 export default function ConfirmationPage({ params }: Props) {
   return (
+    <PageTransition>
     <div className="mx-auto max-w-4xl px-5 pb-28 pt-36 md:px-8">
       <Suspense fallback={<div className="min-h-[60vh]" />}>
         <Confirmation params={params} />
       </Suspense>
     </div>
+    </PageTransition>
   );
 }
 

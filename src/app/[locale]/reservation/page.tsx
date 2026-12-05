@@ -7,6 +7,7 @@ import { whatsappLink } from "@/lib/booking/phone";
 import { BookingWizard } from "@/components/booking/booking-wizard";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { WhatsAppIcon } from "@/components/site/whatsapp-icon";
+import { PageTransition } from "@/components/ui/page-transition";
 
 export const metadata: Metadata = { title: "Réservation" };
 
@@ -29,6 +30,7 @@ export default async function BookingPage({ params, searchParams }: Props) {
   const dict = getDictionary(locale);
 
   return (
+    <PageTransition>
     <div className="mx-auto max-w-7xl px-5 pb-28 pt-36 md:px-8">
       <SectionHeading as="h1" eyebrow={dict.nav.book} title={dict.booking.title} align="start" />
       <div className="mt-14">
@@ -37,6 +39,7 @@ export default async function BookingPage({ params, searchParams }: Props) {
         </Suspense>
       </div>
     </div>
+    </PageTransition>
   );
 }
 

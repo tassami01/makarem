@@ -5,20 +5,24 @@
  * Change the brand here; components only use these names.
  */
 @theme {
-  --color-ink: #0d0c0a;          /* page background */
-  --color-night: #141210;        /* sections */
-  --color-coal: #1c1915;         /* cards, inputs */
-  --color-smoke: #2a2620;        /* raised surfaces, borders on hover */
-  --color-line: rgb(236 228 214 / 0.12);
-  --color-ivory: #efe8dc;        /* primary text */
-  --color-sand: #b9b0a2;         /* secondary text */
-  --color-mist: #8a8276;         /* tertiary text */
-  --color-gold: #c4a36e;         /* accent */
-  --color-gold-light: #dcc497;
-  --color-gold-deep: #9c7f4f;
-  --color-success: #8fb39a;
-  --color-warning: #d6b26a;
-  --color-danger: #d48a7f;
+  /* Burgundy Prestige: deep bordeaux, cream, gold. */
+  --color-ink: #170910;          /* page background (bordeaux noir) */
+  --color-night: #1f0c15;        /* sections */
+  --color-coal: #2a111b;         /* cards, inputs */
+  --color-smoke: #3b1826;        /* raised surfaces */
+  --color-wine: #5e1527;         /* bordeaux profond */
+  --color-wine-light: #7d2236;
+  --color-line: rgb(244 234 216 / 0.12);
+  --color-ivory: #f4ead8;        /* crème: primary text */
+  --color-cream: #f1e6d2;        /* cream sections */
+  --color-sand: #d8c5ab;         /* secondary text */
+  --color-mist: #a68c80;         /* tertiary text */
+  --color-gold: #c9a464;         /* accent */
+  --color-gold-light: #e2c68e;
+  --color-gold-deep: #96773f;
+  --color-success: #9cbf9f;
+  --color-warning: #dcb86c;
+  --color-danger: #e0928a;
 
   --font-display: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
   --font-sans: var(--font-jost), "Jost", system-ui, sans-serif;
@@ -37,6 +41,9 @@
     scroll-behavior: smooth;
   }
   body {
+    background:
+      radial-gradient(ellipse 120% 60% at 50% -10%, rgb(94 21 39 / 0.35), transparent 60%),
+      var(--color-ink);
     font-family: var(--font-sans);
     font-weight: 300;
     line-height: 1.65;
@@ -131,6 +138,72 @@
     height: 1px;
     background: var(--color-gold);
   }
+}
+
+/* Felt-like ambiance: a faint grain over everything. */
+.grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.06;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Cream sections with bordeaux text. */
+.section-cream {
+  background: var(--color-cream);
+  color: var(--color-wine);
+}
+.section-cream .eyebrow { color: var(--color-gold-deep); }
+.section-cream .gold-rule { background: var(--color-gold-deep); }
+.section-cream .text-sand { color: rgb(94 21 39 / 0.78); }
+.section-cream .text-ivory { color: var(--color-wine); }
+
+/* Bordeaux velvet panel. */
+.velvet {
+  background:
+    radial-gradient(ellipse at 20% 0%, rgb(125 34 54 / 0.55), transparent 65%),
+    linear-gradient(160deg, var(--color-wine) 0%, #3a0d19 100%);
+}
+
+/* Scroll reveal (see components/ui/reveal.tsx). */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 1100ms var(--ease-luxe), transform 1100ms var(--ease-luxe);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal[data-visible="true"] { opacity: 1; transform: none; }
+.reveal-image { overflow: hidden; }
+.reveal-image > * {
+  transform: scale(1.12);
+  transition: transform 2600ms var(--ease-luxe);
+}
+.reveal-image[data-visible="true"] > * { transform: scale(1); }
+
+/* Page transitions (React <ViewTransition>). */
+::view-transition { pointer-events: none; }
+::view-transition-old(.page-fade) {
+  animation: 260ms var(--ease-luxe) both vt-fade-out;
+}
+::view-transition-new(.page-fade) {
+  animation: 620ms var(--ease-luxe) 120ms both vt-fade-in;
+}
+::view-transition-group(.morph) {
+  animation-duration: 700ms;
+  animation-timing-function: var(--ease-luxe);
+}
+::view-transition-group(site-header) { animation: none; z-index: 100; }
+::view-transition-old(site-header) { display: none; }
+::view-transition-new(site-header) { animation: none; }
+@keyframes vt-fade-out { to { opacity: 0; filter: blur(4px); } }
+@keyframes vt-fade-in { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) { animation: none !important; }
+  .reveal, .reveal-image > * { opacity: 1; transform: none; transition: none; }
 }
 
 @keyframes rise {

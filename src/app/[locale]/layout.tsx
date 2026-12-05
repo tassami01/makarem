@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Cormorant_Garamond, Jost } from "next/font/google";
 import { notFound } from "next/navigation";
+import { ViewTransition } from "react";
 import { isLocale, locales, localeDirection } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { SiteHeader } from "@/components/site/header";
@@ -37,11 +38,13 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
 
   return (
     <html lang={locale} dir={localeDirection[locale]} className={`${display.variable} ${sans.variable}`}>
-      <body className="min-h-dvh bg-ink text-ivory">
+      <body className="grain min-h-dvh text-ivory">
         <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:bg-gold focus:px-4 focus:py-2 focus:text-ink">
           Aller au contenu
         </a>
-        <SiteHeader locale={locale} dict={dict} />
+        <ViewTransition name="site-header">
+          <SiteHeader locale={locale} dict={dict} />
+        </ViewTransition>
         <main id="contenu">{children}</main>
         <SiteFooter locale={locale} dict={dict} />
         <WhatsAppFloat dict={dict} />

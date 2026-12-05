@@ -20,7 +20,7 @@ export function RoomImage({ src, alt, sizes, priority, placeholderLabel = "Photo
       <div
         role="img"
         aria-label={alt}
-        className={`absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[radial-gradient(ellipse_at_30%_20%,#2b261f,#131110_70%)] ${className}`}
+        className={`absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[radial-gradient(ellipse_at_30%_20%,#5e1527,#1f0c15_72%)] ${className}`}
       >
         <span className="display text-3xl tracking-[0.3em] text-gold/70">M</span>
         <span className="text-[0.62rem] uppercase tracking-[0.3em] text-mist">{placeholderLabel}</span>

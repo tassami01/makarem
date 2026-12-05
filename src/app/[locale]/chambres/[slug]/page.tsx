@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, ViewTransition } from "react";
 import { BedDouble, Maximize2, Users } from "lucide-react";
 import { getRoomType, getRoomTypes, getSettings } from "@/lib/data/catalog";
 import { getDictionary } from "@/lib/i18n";
@@ -9,6 +9,9 @@ import { isLocale, type Locale } from "@/lib/i18n/config";
 import { formatMoney } from "@/lib/booking/format";
 import { whatsappLink } from "@/lib/booking/phone";
 import { RoomGallery } from "@/components/rooms/room-gallery";
+import { RoomImage } from "@/components/rooms/room-image";
+import { Reveal } from "@/components/ui/reveal";
+import { PageTransition } from "@/components/ui/page-transition";
 import { AmenityIcon } from "@/components/ui/amenity-icon";
 import { WhatsAppIcon } from "@/components/site/whatsapp-icon";
 
@@ -29,9 +32,11 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/chambres
 
 export default function RoomPage({ params }: PageProps<"/[locale]/chambres/[slug]">) {
   return (
-    <Suspense fallback={<div className="min-h-[80vh]" />}>
-      <RoomDetail params={params} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<div className="min-h-[85svh]" />}>
+        <RoomDetail params={params} />
+      </Suspense>
+    </PageTransition>
   );
 }
 
@@ -45,16 +50,44 @@ async function RoomDetail({ params }: { params: PageProps<"/[locale]/chambres/[s
   const price = formatMoney(room.base_price, settings.currency, locale);
   const wa = whatsappLink(settings.whatsapp_number, `${dict.whatsapp.defaultMessage} (${room.name})`);
 
+  const cover = room.photos[0];
   return (
-    <div className="mx-auto max-w-7xl px-5 pb-28 pt-32 md:px-8 md:pt-36">
-      <nav className="mb-8 text-xs uppercase tracking-[0.18em] text-mist" aria-label="Fil d'Ariane">
-        <Link href={`/${locale}/chambres`} className="hover:text-gold-light">{dict.nav.rooms}</Link>
-        <span className="mx-3 text-line">/</span>
-        <span className="text-sand">{room.name}</span>
-      </nav>
+    <div>
+      <section className="relative flex min-h-[85svh] items-end overflow-hidden">
+        <div className="absolute inset-0">
+          <ViewTransition name={`room-photo-${room.slug}`} share="morph">
+            <div className="absolute inset-0">
+              <RoomImage src={cover?.url} alt={cover?.alt ?? room.name} sizes="100vw" priority placeholderLabel={dict.rooms.photoSoon} />
+            </div>
+          </ViewTransition>
+        </div>
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgb(23_9_16/0.55)_0%,rgb(46_10_22/0.2)_45%,rgb(23_9_16/0.96)_100%)]" />
+        <div className="relative mx-auto w-full max-w-7xl px-5 pb-14 pt-40 md:px-8 md:pb-20">
+          <nav className="animate-rise text-xs uppercase tracking-[0.18em] text-sand" aria-label="Fil d'Ariane">
+            <Link href={`/${locale}/chambres`} transitionTypes={["room-close"]} className="hover:text-gold-light">{dict.nav.rooms}</Link>
+            <span className="mx-3 text-gold/50">/</span>
+            <span className="text-ivory">{room.name}</span>
+          </nav>
+          <h1 className="display animate-rise delay-1 mt-6 max-w-4xl text-5xl leading-[1.02] text-ivory md:text-7xl">{room.name}</h1>
+          <div className="animate-rise delay-2 mt-8 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm text-sand">
+            <span className="inline-flex items-center gap-2">
+              <Users size={16} strokeWidth={1.25} className="text-gold" />
+              {dict.rooms.capacity(room.capacity_adults, room.capacity_children)}
+            </span>
+            {price && (
+              <span>
+                <span className="display text-2xl text-gold-light">{price}</span> {dict.rooms.perNight}
+              </span>
+            )}
+          </div>
+        </div>
+      </section>
 
+    <div className="mx-auto max-w-7xl px-5 pb-28 pt-16 md:px-8 md:pt-24">
       <div className="grid gap-12 lg:grid-cols-[1.6fr_1fr] lg:gap-16">
         <div>
+          {room.photos.length > 1 && (
+          <Reveal className="mb-16">
           <RoomGallery
             photos={room.photos}
             name={room.name}
@@ -66,18 +99,19 @@ async function RoomDetail({ params }: { params: PageProps<"/[locale]/chambres/[s
               gallery: dict.rooms.gallery,
             }}
           />
+          </Reveal>
+          )}
 
-          <div className="mt-14">
-            <h1 className="display text-4xl text-ivory md:text-5xl">{room.name}</h1>
-            <span className="gold-rule mt-6" />
+          <Reveal>
+            <span className="gold-rule" />
             {room.description ? (
               <p className="mt-8 whitespace-pre-line text-sand">{room.description}</p>
             ) : room.short_description ? (
               <p className="mt-8 text-sand">{room.short_description}</p>
             ) : null}
-          </div>
+          </Reveal>
 
-          <div className="mt-14">
+          <Reveal className="mt-14">
             <h2 className="eyebrow">{dict.rooms.facilities}</h2>
             {room.amenities.length > 0 ? (
               <ul className="mt-6 grid gap-x-8 gap-y-4 sm:grid-cols-2">
@@ -91,11 +125,11 @@ async function RoomDetail({ params }: { params: PageProps<"/[locale]/chambres/[s
             ) : (
               <p className="mt-6 text-sm text-mist">{dict.rooms.noFacilities}</p>
             )}
-          </div>
+          </Reveal>
         </div>
 
         <aside className="lg:sticky lg:top-28 lg:self-start">
-          <div className="border border-line bg-coal/60 p-7 md:p-8">
+          <div className="velvet border border-gold/20 p-7 shadow-[0_40px_80px_-30px_rgb(0_0_0/0.7)] md:p-9">
             {price ? (
               <p className="text-sand">
                 <span className="text-xs uppercase tracking-[0.18em]">{dict.rooms.from}</span>
@@ -140,6 +174,7 @@ async function RoomDetail({ params }: { params: PageProps<"/[locale]/chambres/[s
           </div>
         </aside>
       </div>
+    </div>
     </div>
   );
 }
