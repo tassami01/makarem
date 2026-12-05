@@ -13,9 +13,13 @@ type Props = {
   labels: { book: string; menu: string; close: string };
 };
 
-export function HeaderShell({ home, links, bookHref, labels }: Props) {
+/** Reads the current path (runtime-only), so it must render inside <Suspense>. */
+export function HeaderWithPath(props: Props) {
   const pathname = usePathname();
-  const overHero = pathname === home;
+  return <HeaderShell {...props} overHero={pathname === props.home} />;
+}
+
+export function HeaderShell({ home, links, bookHref, labels, overHero }: Props & { overHero: boolean }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
 
