@@ -40,6 +40,7 @@ export const reservationInput = z
       .transform((v) => (v ? v.toLowerCase() : undefined))
       .pipe(z.email("invalid_email").optional()),
     note: z.string().trim().max(1000).optional(),
+    arrivalWindow: z.enum(["before_14", "14_18", "18_22", "after_22"]).optional(),
     expectedTotal: z.coerce.number().nonnegative().optional(),
     acceptPolicies: z.literal(true, { message: "policies_required" }),
   })

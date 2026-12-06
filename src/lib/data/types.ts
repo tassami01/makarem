@@ -86,6 +86,7 @@ export interface PublicReservation {
   currency: string;
   nightly_prices: { date: string; price: number }[];
   customer_note: string | null;
+  arrival_window?: string | null;
   created_at: string;
   room_type: { name: string; slug: string };
 }

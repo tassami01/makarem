@@ -113,15 +113,15 @@
   .field {
     width: 100%;
     min-height: 3rem;
-    background: var(--color-coal);
-    border: 1px solid var(--color-line);
+    background: rgb(23 9 16 / 0.55);
+    border: 1px solid rgb(201 164 100 / 0.22);
     padding: 0.75rem 1rem;
     color: var(--color-ivory);
     font-size: 0.95rem;
-    transition: border-color 200ms;
+    transition: border-color 250ms, background-color 250ms, box-shadow 250ms;
   }
-  .field::placeholder { color: var(--color-mist); }
-  .field:focus { outline: none; border-color: var(--color-gold); }
+  .field::placeholder { color: rgb(166 140 128 / 0.55); }
+  .field:focus { outline: none; border-color: var(--color-gold); background: rgb(23 9 16 / 0.8); box-shadow: 0 0 0 3px rgb(201 164 100 / 0.12); }
   .field[aria-invalid="true"] { border-color: var(--color-danger); }
   .label {
     display: block;

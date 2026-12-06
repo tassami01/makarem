@@ -72,6 +72,8 @@ export async function createReservation(input: ReservationInput) {
     p_email: input.email ?? null,
     p_note: input.note ?? null,
     p_expected_total: input.expectedTotal ?? null,
+    // Only sent when chosen, so older database versions keep working.
+    ...(input.arrivalWindow ? { p_arrival_window: input.arrivalWindow } : {}),
   });
   if (error) fail(error);
   const row = Array.isArray(data) ? data[0] : data;

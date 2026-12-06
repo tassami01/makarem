@@ -102,7 +102,10 @@ async function Confirmation({ params }: { params: Props["params"] }) {
             label={dict.confirmation.customer}
             value={[reservation.guest_name, reservation.guest_phone, reservation.guest_email].filter(Boolean).join(" · ")}
           />
-          {reservation.customer_note && <Row label={dict.booking.note} value={reservation.customer_note} />}
+          {reservation.arrival_window && dict.booking.arrivalOptions[reservation.arrival_window] && (
+            <Row label={dict.booking.arrival} value={dict.booking.arrivalOptions[reservation.arrival_window]} />
+          )}
+          {reservation.customer_note && <Row label={dict.booking.requests} value={reservation.customer_note} />}
         </dl>
 
         <div className="border-t border-line px-6 py-6 md:px-8">

@@ -31,7 +31,7 @@ export default async function BookingPage({ params, searchParams }: Props) {
 
   return (
     <PageTransition>
-    <div className="mx-auto max-w-7xl px-5 pb-28 pt-36 md:px-8">
+    <div className="mx-auto max-w-7xl px-5 pb-28 pt-36 md:px-8 md:pt-44">
       <SectionHeading as="h1" eyebrow={dict.nav.book} title={dict.booking.title} align="start" />
       <div className="mt-14">
         <Suspense fallback={<div className="min-h-[60vh]" />}>
@@ -51,7 +51,7 @@ async function Wizard({ locale, searchParams }: { locale: Locale; searchParams: 
   if (bookable.length === 0) {
     const wa = whatsappLink(settings.whatsapp_number, dict.whatsapp.defaultMessage);
     return (
-      <div className="max-w-xl border border-line px-8 py-12">
+      <div className="velvet max-w-xl border border-gold/20 px-8 py-12">
         <p className="text-sand">{dict.rooms.empty}</p>
         {wa && (
           <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-gold mt-8">
