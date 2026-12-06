@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Cormorant_Garamond, Jost } from "next/font/google";
+import { displayFont as display, sansFont as sans } from "../fonts";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
 import { isLocale, locales, localeDirection } from "@/lib/i18n/config";
@@ -8,14 +8,6 @@ import { SiteHeader } from "@/components/site/header";
 import { SiteFooter } from "@/components/site/footer";
 import { WhatsAppFloat } from "@/components/site/whatsapp-float";
 import "../globals.css";
-
-const display = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-cormorant",
-  display: "swap",
-});
-const sans = Jost({ subsets: ["latin"], weight: ["300", "400", "500"], variable: "--font-jost", display: "swap" });
 
 export function generateStaticParams() {
   return locales.map((locale) => ({ locale }));
