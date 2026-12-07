@@ -15,7 +15,7 @@ export function SectionHeading({
   return (
     <div className={center ? "mx-auto max-w-2xl text-center" : "max-w-2xl"}>
       <p className="eyebrow">{eyebrow}</p>
-      <Tag className="display mt-4 text-4xl text-ivory md:text-5xl">{title}</Tag>
+      <Tag className="headline mt-4 text-5xl text-ivory md:text-6xl">{title}</Tag>
       <span className={`gold-rule mt-6 ${center ? "mx-auto" : ""}`} />
       {intro && <p className="mt-6 text-sand">{intro}</p>}
     </div>

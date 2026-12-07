@@ -5,14 +5,14 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { ArrowLeft, Mail, Phone, Trash2 } from "lucide-react";
 import { requireStaff } from "@/lib/admin/auth";
-import { getReservationDetail } from "@/lib/admin/data";
+import { getReservationDetail, getRooms, roomCapacity } from "@/lib/admin/data";
 import { NEXT_ACTIONS, PAYMENT_METHOD_LABEL, SOURCE_LABEL, STATUS_LABEL } from "@/lib/admin/labels";
 import { getSettings } from "@/lib/data/catalog";
 import { formatDate, formatMoney, motelToday } from "@/lib/booking/format";
 import { whatsappLink } from "@/lib/booking/phone";
 import { Panel, StatusChip } from "@/components/admin/ui";
 import { StatusButton } from "@/components/admin/status-button";
-import { AdminNoteForm, PaymentForm } from "@/components/admin/forms";
+import { AdminNoteForm, ModifyReservationForm, PaymentForm } from "@/components/admin/forms";
 import { WhatsAppIcon } from "@/components/site/whatsapp-icon";
 import { deletePayment } from "../../../actions";
 import type { ReservationStatus } from "@/lib/data/types";
@@ -51,6 +51,20 @@ async function Detail({ params }: { params: PageProps<"/admin/reservations/[id]"
   const [detail, settings] = await Promise.all([getReservationDetail(supabase, id), getSettings()]);
   if (!detail) notFound();
   const { reservation: r, payments, paid, balance, events } = detail;
+  const editable = ["pending", "confirmed", "checked_in"].includes(r.status);
+  let roomChoices: { id: string; label: string; title: string; capacity: number; available: boolean }[] = [];
+  if (editable) {
+    const [rooms, busy, blocked] = await Promise.all([
+      getRooms(supabase),
+      supabase.from("reservations").select("room_id").neq("id", r.id).in("status", ["pending", "confirmed", "checked_in"])
+        .lt("check_in", r.check_out).gt("check_out", r.check_in),
+      supabase.from("room_blocks").select("room_id").lt("start_date", r.check_out).gt("end_date", r.check_in),
+    ]);
+    const taken = new Set([...(busy.data ?? []), ...(blocked.data ?? [])].map((x) => x.room_id as string));
+    roomChoices = rooms
+      .filter((x) => (x.is_active && !x.under_maintenance) || x.id === r.room_id)
+      .map((x) => ({ id: x.id, label: x.label, title: x.title, capacity: roomCapacity(x), available: !taken.has(x.id) }));
+  }
   const money = (n: number) => formatMoney(n, settings.currency) ?? "—";
   const today = motelToday();
   const wa = whatsappLink(r.guest_phone, `Bonjour ${r.guest_name}, ici le motel ${settings.name}. Votre réservation ${r.reference}`);
@@ -89,7 +103,7 @@ async function Detail({ params }: { params: PageProps<"/admin/reservations/[id]"
           <Panel title="Séjour">
             <dl className="grid gap-px bg-gold/10 sm:grid-cols-2">
               {[
-                ["Chambre", <><span className="font-display text-xl">{r.room?.label}</span> <span className="text-sand">{r.room_type?.name}</span></>],
+                ["Chambre", <><span className="font-display text-xl">{r.room?.label}</span> <span className="text-sand">{r.room?.title ? `${r.room.title} · ` : ""}{r.room_type?.name}</span></>],
                 ["Voyageurs", `${r.adults} adulte(s)${r.children ? `, ${r.children} enfant(s)` : ""}`],
                 ["Arrivée", formatDate(r.check_in)],
                 ["Départ", formatDate(r.check_out)],
@@ -103,6 +117,16 @@ async function Detail({ params }: { params: PageProps<"/admin/reservations/[id]"
               ))}
             </dl>
           </Panel>
+
+          {editable && (
+            <Panel title="Modifier la réservation">
+              <p className="px-5 pt-4 text-xs text-mist">Changer de chambre ou de dates : la disponibilité est revérifiée par la base, aucun chevauchement n’est possible. « (indisponible) » est calculé pour les dates actuelles.</p>
+              <ModifyReservationForm
+                r={{ id: r.id, room_id: r.room_id, check_in: r.check_in, check_out: r.check_out, adults: r.adults, children: r.children, total_amount: r.total_amount }}
+                rooms={roomChoices}
+              />
+            </Panel>
+          )}
 
           <Panel title="Paiements">
             <div className="grid grid-cols-3 gap-px border-b border-gold/10 bg-gold/10 text-center">

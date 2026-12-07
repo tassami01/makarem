@@ -1,10 +1,13 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { Loader2, Plus, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@supabase/supabase-js";
+import { ImagePlus, Loader2, Plus, X } from "lucide-react";
 import type { ActionState } from "@/app/admin/actions";
-import { addAmenity, saveMotelSettings, saveNotificationSettings } from "@/app/admin/settings-actions";
-import type { MotelSettings } from "@/lib/data/types";
+import { addAmenity, prepareHeroUpload, saveMotelSettings, saveNotificationSettings, saveSiteContent, setHeroImage } from "@/app/admin/settings-actions";
+import { prepareImage } from "./room-forms";
+import type { Highlight, MotelSettings, Testimonial } from "@/lib/data/types";
 
 function Feedback({ state }: { state: ActionState }) {
   if (!state) return null;
@@ -115,6 +118,128 @@ export function AmenityForm() {
       </F>
       <button type="submit" disabled={pending} className="btn btn-gold min-h-12 px-5">{pending && <Loader2 size={14} className="animate-spin" />} Ajouter</button>
       <div className="sm:col-span-3"><Feedback state={state} /></div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Website content
+// ---------------------------------------------------------------------------
+type Storage = { url: string; key: string };
+
+export function HeroImageForm({ current, storage }: { current: string | null; storage: Storage }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<ActionState>(null);
+
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      const blob = await prepareImage(file);
+      if (blob.size > 10 * 1024 * 1024) throw new Error("Photo trop lourde (10 Mo maximum).");
+      const ticket = await prepareHeroUpload(blob.type);
+      if ("error" in ticket) throw new Error(ticket.error);
+      const bucket = createClient(storage.url, storage.key, { auth: { persistSession: false } }).storage.from("room-photos");
+      const { error } = await bucket.uploadToSignedUrl(ticket.path, ticket.token, blob, { contentType: blob.type });
+      if (error) throw new Error("L'envoi de la photo a échoué.");
+      setStatus(await setHeroImage(ticket.path));
+      router.refresh();
+    } catch (e) {
+      setStatus({ error: e instanceof Error ? e.message : "Erreur" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4 p-5">
+      <div className="relative aspect-[16/9] overflow-hidden rounded-2xl border border-gold/15 bg-ink">
+        {current ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={current} alt="Photo d'accueil actuelle" className="h-full w-full object-cover" />
+        ) : (
+          <p className="flex h-full items-center justify-center px-6 text-center text-xs text-mist">
+            Aucune photo choisie : le site utilise la première photo de chambre, sinon un fond aux couleurs MAKAREM.
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <label className={`btn btn-gold min-h-10 cursor-pointer px-5 ${busy ? "pointer-events-none opacity-60" : ""}`}>
+          {busy ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />} {current ? "Remplacer" : "Choisir une photo"}
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
+        </label>
+        {current && (
+          <button type="button" disabled={busy} onClick={async () => { setStatus(await setHeroImage(null)); router.refresh(); }} className="btn btn-outline min-h-10 px-5">
+            Retirer
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-mist">Utilisez la plus belle photo réelle du motel (façade, vue, chambre). Format paysage conseillé.</p>
+      <Feedback state={status} />
+    </div>
+  );
+}
+
+export function SiteContentForm({ highlights, testimonials }: { highlights: Highlight[]; testimonials: Testimonial[] }) {
+  const [state, action, pending] = useActionState(saveSiteContent, null);
+  const [hs, setHs] = useState(() => highlights.map((h) => ({ ...h, k: newKey() })));
+  const [ts, setTs] = useState(() => testimonials.map((t) => ({ ...t, k: newKey() })));
+
+  return (
+    <form action={action} className="space-y-8 p-5">
+      <fieldset>
+        <legend className="label">Chiffres clés (bandeau de l&apos;accueil)</legend>
+        <p className="mb-3 text-xs text-mist">Laissez vide pour afficher les chiffres calculés automatiquement (nombre de chambres, catégories…). N&apos;indiquez que des informations exactes.</p>
+        <div className="space-y-2">
+          {hs.map((h) => (
+            <div key={h.k} className="grid grid-cols-[6rem_1fr_auto] gap-2">
+              <input name="highlight_value" defaultValue={h.value} placeholder="12" maxLength={12} className="field" aria-label="Valeur" />
+              <input name="highlight_label" defaultValue={h.label} placeholder="Chambres" maxLength={60} className="field" aria-label="Libellé" />
+              <button type="button" onClick={() => setHs((l) => l.filter((x) => x.k !== h.k))} aria-label="Retirer" className="p-2 text-mist hover:text-danger"><X size={15} /></button>
+            </div>
+          ))}
+        </div>
+        {hs.length < 4 && (
+          <button type="button" onClick={() => setHs((l) => [...l, { value: "", label: "", k: newKey() }])} className="mt-3 inline-flex items-center gap-2 text-[0.65rem] uppercase tracking-[0.16em] text-gold hover:text-gold-light">
+            <Plus size={13} /> Ajouter un chiffre
+          </button>
+        )}
+      </fieldset>
+
+      <fieldset>
+        <legend className="label">Témoignages de clients</legend>
+        <p className="mb-3 text-xs text-mist">Uniquement des avis réels, avec l&apos;accord du client. La section est masquée tant qu&apos;elle est vide.</p>
+        <div className="space-y-4">
+          {ts.map((t) => (
+            <div key={t.k} className="space-y-2 rounded-2xl border border-gold/15 p-3">
+              <div className="grid grid-cols-[1fr_1fr_5rem_auto] gap-2">
+                <input name="testimonial_name" defaultValue={t.name} placeholder="Nom" maxLength={80} className="field" aria-label="Nom" />
+                <input name="testimonial_origin" defaultValue={t.origin ?? ""} placeholder="Ville (facultatif)" maxLength={80} className="field" aria-label="Ville" />
+                <select name="testimonial_rating" defaultValue={t.rating ? String(t.rating) : ""} className="field" aria-label="Note">
+                  <option value="">—</option>
+                  {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} ★</option>)}
+                </select>
+                <button type="button" onClick={() => setTs((l) => l.filter((x) => x.k !== t.k))} aria-label="Retirer" className="p-2 text-mist hover:text-danger"><X size={15} /></button>
+              </div>
+              <textarea name="testimonial_text" defaultValue={t.text} placeholder="Texte de l'avis" maxLength={600} className="field min-h-20" aria-label="Texte" />
+            </div>
+          ))}
+        </div>
+        {ts.length < 12 && (
+          <button type="button" onClick={() => setTs((l) => [...l, { name: "", text: "", k: newKey() }])} className="mt-3 inline-flex items-center gap-2 text-[0.65rem] uppercase tracking-[0.16em] text-gold hover:text-gold-light">
+            <Plus size={13} /> Ajouter un témoignage
+          </button>
+        )}
+      </fieldset>
+
+      <div className="flex items-center gap-4">
+        <button type="submit" disabled={pending} className="btn btn-gold min-h-11">
+          {pending && <Loader2 size={14} className="animate-spin" />} Enregistrer
+        </button>
+        <Feedback state={state} />
+      </div>
     </form>
   );
 }

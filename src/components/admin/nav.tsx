@@ -10,7 +10,7 @@ export const ADMIN_NAV = [
   { href: "/admin/reservations", label: "Réservations", icon: BookOpen },
   { href: "/admin/reservations/nouvelle", label: "Nouvelle réservation", icon: Plus, exact: true },
   { href: "/admin/finances", label: "Finances", icon: Wallet },
-  { href: "/admin/chambres", label: "Chambres & tarifs", icon: BedDouble },
+  { href: "/admin/chambres", label: "Gestion des chambres", icon: BedDouble },
   { href: "/admin/reglages", label: "Réglages", icon: Settings },
 ];
 

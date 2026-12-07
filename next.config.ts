@@ -16,11 +16,11 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
+    // Local preview only (photos served over http by a test server).
+    unoptimized: process.env.MKR_LOCAL_PREVIEW === "1",
     remotePatterns: [
       // Official photos uploaded by the admin (Supabase Storage)
       ...(supabaseHost ? [{ protocol: "https" as const, hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }] : []),
-      // Temporary placeholder photography, replaced by official photos
-      { protocol: "https", hostname: "images.unsplash.com" },
     ],
   },
   async headers() {

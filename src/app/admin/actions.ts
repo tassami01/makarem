@@ -97,6 +97,51 @@ export async function updateAdminNote(_prev: ActionState, form: FormData): Promi
   return { ok: "Note enregistrée." };
 }
 
+export async function modifyReservation(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const parsed = z
+    .object({
+      id: uuid,
+      roomId: uuid,
+      checkIn: isoDate,
+      checkOut: isoDate,
+      adults: z.coerce.number().int().min(1).max(20),
+      children: z.coerce.number().int().min(0).max(20),
+      pricing: z.enum(["keep", "recalculate", "manual"]),
+      total: z.union([z.literal(""), z.coerce.number().min(0).max(100_000_000)]),
+    })
+    .safeParse({
+      id: form.get("id"),
+      roomId: form.get("roomId"),
+      checkIn: form.get("checkIn"),
+      checkOut: form.get("checkOut"),
+      adults: form.get("adults"),
+      children: form.get("children") || "0",
+      pricing: form.get("pricing"),
+      total: String(form.get("total") ?? "").replace(/\s/g, "").replace(",", "."),
+    });
+  if (!parsed.success) return { error: "Vérifiez la chambre, les dates et le nombre de voyageurs." };
+  const v = parsed.data;
+  if (v.checkOut <= v.checkIn) return { error: ADMIN_ERRORS.MKR_INVALID_DATES };
+  if (v.pricing === "manual" && v.total === "") return { error: "Indiquez le nouveau montant total." };
+  const { supabase } = await requireStaff();
+  const { data: r } = await supabase.from("reservations").select("admin_note").eq("id", v.id).maybeSingle();
+  if (!r) return { error: ADMIN_ERRORS.MKR_NOT_FOUND };
+  const { error } = await supabase.rpc("admin_update_reservation", {
+    p_reservation_id: v.id,
+    p_check_in: v.checkIn,
+    p_check_out: v.checkOut,
+    p_room_id: v.roomId,
+    p_adults: v.adults,
+    p_children: v.children,
+    p_recalculate: v.pricing === "recalculate",
+    p_total_amount: v.pricing === "manual" ? v.total : null,
+    p_admin_note: r.admin_note,
+  });
+  if (error) return failure(error);
+  refresh();
+  return { ok: "Réservation modifiée. La disponibilité a été vérifiée." };
+}
+
 export async function createDeskReservation(_prev: ActionState, form: FormData): Promise<ActionState> {
   const phone = normalizePhone(String(form.get("phone") ?? ""));
   if (!phone) return { error: ADMIN_ERRORS.MKR_INVALID_PHONE };

@@ -142,11 +142,11 @@ export function DateRangeCalendar({
                       aria-pressed={isStart || isEnd}
                       aria-label={`${dayFmt.format(parseISODate(day))}${unavailable ? `, ${labels.unavailable}` : ""}`}
                       className={[
-                        "relative h-10 text-sm transition-colors",
+                        "relative h-10 rounded-full text-sm transition-colors",
                         isStart || isEnd
-                          ? "bg-gold font-medium text-ink"
+                          ? "cal-sel font-medium"
                           : inRange
-                            ? "bg-gold/15 text-ivory"
+                            ? "rounded-none bg-gold/15 text-ivory"
                             : "text-ivory hover:bg-smoke",
                         disabled ? "cursor-not-allowed text-mist/40 hover:bg-transparent" : "",
                         unavailable && !isStart && !isEnd ? "line-through decoration-mist/60" : "",

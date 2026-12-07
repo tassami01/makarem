@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { requireStaff } from "@/lib/admin/auth";
-import { getRooms } from "@/lib/admin/data";
+import { getRooms, roomCapacity } from "@/lib/admin/data";
 import { motelToday } from "@/lib/booking/format";
 import { Empty, PageHeader, Panel } from "@/components/admin/ui";
 import { DeskBookingForm } from "@/components/admin/desk-booking-form";
@@ -24,19 +24,15 @@ async function Form({ searchParams }: { searchParams: PageProps<"/admin/reservat
   await connection();
   const sp = await searchParams;
   const { supabase } = await requireStaff();
-  const [rooms, types] = await Promise.all([
-    getRooms(supabase),
-    supabase.from("room_types").select("id, base_price"),
-  ]);
-  const price = new Map(((types.data ?? []) as { id: string; base_price: number | null }[]).map((t) => [t.id, t.base_price]));
+  const rooms = await getRooms(supabase);
   const list = rooms
-    .filter((r) => r.is_active && r.room_type)
+    .filter((r) => r.is_active && !r.under_maintenance && r.room_type)
     .map((r) => ({
       id: r.id,
       label: r.label,
       typeName: r.room_type!.name,
-      capacity: r.room_type!.capacity_adults + r.room_type!.capacity_children,
-      basePrice: price.get(r.room_type!.id) ?? null,
+      capacity: roomCapacity(r),
+      basePrice: r.base_price ?? r.room_type!.base_price ?? null,
     }));
   if (list.length === 0) {
     return <Panel><Empty>Aucune chambre active. Ajoutez d’abord vos chambres.</Empty></Panel>;

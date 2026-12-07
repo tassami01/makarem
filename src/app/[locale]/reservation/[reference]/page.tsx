@@ -21,7 +21,7 @@ type Props = PageProps<"/[locale]/reservation/[reference]">;
 export default function ConfirmationPage({ params }: Props) {
   return (
     <PageTransition>
-    <div className="mx-auto max-w-4xl px-5 pb-28 pt-36 md:px-8">
+    <div className="mx-auto max-w-4xl px-5 pb-28 pt-32 md:px-8 md:pt-40">
       <Suspense fallback={<div className="min-h-[60vh]" />}>
         <Confirmation params={params} />
       </Suspense>
@@ -70,20 +70,20 @@ async function Confirmation({ params }: { params: Props["params"] }) {
     <>
       <div className="text-center">
         <StatusIcon size={44} strokeWidth={1} className={`mx-auto ${tone === "ok" ? "text-success" : tone === "bad" ? "text-danger" : "text-gold"}`} />
-        <h1 className="display mt-6 text-4xl text-ivory md:text-5xl">
+        <h1 className="headline mt-6 text-4xl text-ivory md:text-5xl">
           {reservation.status === "pending" ? dict.confirmation.title : dict.status[reservation.status]}
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-sand">{dict.confirmation.nextSteps[reservation.status]}</p>
       </div>
 
-      <div className="mt-14 border border-line bg-coal/60">
+      <div className="card glass mt-14 overflow-hidden">
         <div className="grid gap-px bg-line sm:grid-cols-2">
-          <div className="bg-coal p-6 md:p-8">
+          <div className="bg-coal/90 p-6 md:p-8">
             <p className="label">{dict.confirmation.reference}</p>
-            <p className="display text-3xl tracking-[0.12em] text-gold-light" dir="ltr">{reservation.reference}</p>
+            <p className="display text-3xl tracking-[0.12em] text-wine" dir="ltr">{reservation.reference}</p>
             <p className="mt-2 text-xs text-mist">{dict.confirmation.intro}</p>
           </div>
-          <div className="bg-coal p-6 md:p-8">
+          <div className="bg-coal/90 p-6 md:p-8">
             <p className="label">{dict.confirmation.status}</p>
             <p className={`inline-flex items-center gap-2 text-lg ${tone === "ok" ? "text-success" : tone === "bad" ? "text-danger" : "text-warning"}`}>
               <StatusIcon size={18} strokeWidth={1.5} /> {dict.status[reservation.status]}
@@ -92,7 +92,7 @@ async function Confirmation({ params }: { params: Props["params"] }) {
         </div>
 
         <dl className="divide-y divide-line px-6 text-sm md:px-8">
-          <Row label={dict.booking.room} value={reservation.room_type.name} />
+          <Row label={dict.booking.room} value={reservation.room ? `${reservation.room.title} · n° ${reservation.room.label} · ${reservation.room_type.name}` : reservation.room_type.name} />
           <Row
             label={dict.confirmation.stay}
             value={`${dict.booking.from} ${formatDate(reservation.check_in, locale)} ${dict.booking.to} ${formatDate(reservation.check_out, locale)} · ${dict.search.nights(reservation.nights)}`}
@@ -120,7 +120,7 @@ async function Confirmation({ params }: { params: Props["params"] }) {
           </ul>
           <p className="mt-5 flex items-baseline justify-between border-t border-line pt-5">
             <span className="text-xs uppercase tracking-[0.18em] text-sand">{dict.confirmation.total}</span>
-            <span className="display text-3xl text-gold-light tabular-nums">{money(reservation.total_amount)}</span>
+            <span className="display text-3xl text-wine tabular-nums">{money(reservation.total_amount)}</span>
           </p>
         </div>
       </div>

@@ -21,7 +21,7 @@ function Stepper({ label, value, min, max, onChange }: { label: string; value: n
           onClick={() => onChange(Math.max(min, value - 1))}
           disabled={value <= min}
           aria-label={`${label} −`}
-          className="inline-flex h-9 w-9 items-center justify-center border border-line text-sand transition-colors hover:border-gold hover:text-gold-light disabled:opacity-30"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line text-sand transition-colors hover:border-gold hover:text-gold-light disabled:opacity-30"
         >
           <Minus size={14} strokeWidth={1.5} />
         </button>
@@ -31,7 +31,7 @@ function Stepper({ label, value, min, max, onChange }: { label: string; value: n
           onClick={() => onChange(Math.min(max, value + 1))}
           disabled={value >= max}
           aria-label={`${label} +`}
-          className="inline-flex h-9 w-9 items-center justify-center border border-line text-sand transition-colors hover:border-gold hover:text-gold-light disabled:opacity-30"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line text-sand transition-colors hover:border-gold hover:text-gold-light disabled:opacity-30"
         >
           <Plus size={14} strokeWidth={1.5} />
         </button>

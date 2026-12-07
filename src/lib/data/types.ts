@@ -29,6 +29,21 @@ export interface MotelSettings {
   max_nights: number;
   booking_horizon_days: number;
   policies: Policy[];
+  hero_image: string | null;
+  highlights: Highlight[];
+  testimonials: Testimonial[];
+}
+
+export interface Highlight {
+  value: string;
+  label: string;
+}
+
+export interface Testimonial {
+  name: string;
+  text: string;
+  origin?: string;
+  rating?: number;
 }
 
 export interface Amenity {
@@ -45,30 +60,39 @@ export interface Photo {
   placeholder: boolean;
 }
 
-export interface RoomType {
+/** One bookable room, as shown on the website. */
+export interface Room {
   id: string;
   slug: string;
-  name: string;
+  label: string;
+  title: string;
   short_description: string | null;
   description: string | null;
-  capacity_adults: number;
-  capacity_children: number;
-  beds: string | null;
+  capacity: number;
   size_m2: number | null;
+  beds: string | null;
   base_price: number | null;
+  under_maintenance: boolean;
+  category: { id: string; slug: string; name: string; description: string | null };
   photos: Photo[];
   amenities: Amenity[];
 }
 
-export interface AvailabilityResult {
-  room_type_id: string;
+export interface PublicCategory {
+  id: string;
   slug: string;
   name: string;
+  description: string | null;
+  capacity: number;
+  from_price: number | null;
+  cover: Photo | null;
+  rooms: number;
+}
+
+export interface RoomSearchResult {
+  room_id: string;
   nights: number;
-  available_rooms: number;
-  total_amount: number | null;
-  priced: boolean;
-  fits_guests: boolean;
+  total_amount: number;
 }
 
 export interface PublicReservation {
@@ -89,4 +113,5 @@ export interface PublicReservation {
   arrival_window?: string | null;
   created_at: string;
   room_type: { name: string; slug: string };
+  room?: { label: string; title: string; slug: string };
 }

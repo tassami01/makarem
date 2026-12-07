@@ -2,7 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
 import { publicEnv } from "@/lib/env";
-import type { Amenity, MotelSettings, Photo, RoomType } from "./types";
+import type { Amenity, MotelSettings, PublicCategory, Room } from "./types";
 
 export const CATALOG_TAG = "catalog";
 export const SETTINGS_TAG = "settings";
@@ -24,14 +24,10 @@ const EMPTY_SETTINGS: MotelSettings = {
   max_nights: 30,
   booking_horizon_days: 365,
   policies: [],
+  hero_image: null,
+  highlights: [],
+  testimonials: [],
 };
-
-function photoUrl(p: { storage_path: string | null; external_url: string | null }) {
-  if (p.storage_path) {
-    return `${publicEnv.supabaseUrl}/storage/v1/object/public/room-photos/${p.storage_path}`;
-  }
-  return p.external_url ?? "";
-}
 
 export async function getSettings(): Promise<MotelSettings> {
   "use cache";
@@ -45,62 +41,9 @@ export async function getSettings(): Promise<MotelSettings> {
     ...EMPTY_SETTINGS,
     ...data,
     policies: Array.isArray(data.policies) ? data.policies : [],
+    highlights: Array.isArray(data.highlights) ? data.highlights : [],
+    testimonials: Array.isArray(data.testimonials) ? data.testimonials : [],
   } as MotelSettings;
-}
-
-type RoomRow = Omit<RoomType, "photos" | "amenities"> & {
-  room_type_photos: { id: string; storage_path: string | null; external_url: string | null; alt: string | null; sort_order: number }[];
-  room_type_amenities: { amenities: Amenity & { is_active: boolean; sort_order: number } }[];
-};
-
-const ROOM_SELECT = `id, slug, name, short_description, description, capacity_adults, capacity_children,
-  beds, size_m2, base_price,
-  room_type_photos (id, storage_path, external_url, alt, sort_order),
-  room_type_amenities (amenities (id, label, icon, category, is_active, sort_order))`;
-
-function mapRoom(row: RoomRow): RoomType {
-  const photos: Photo[] = [...(row.room_type_photos ?? [])]
-    .sort((a, b) => a.sort_order - b.sort_order)
-    .map((p) => ({ id: p.id, url: photoUrl(p), alt: p.alt, placeholder: !p.storage_path }));
-  const amenities = (row.room_type_amenities ?? [])
-    .map((x) => x.amenities)
-    .filter((a) => a && a.is_active)
-    .sort((a, b) => a.sort_order - b.sort_order)
-    .map(({ id, label, icon, category }) => ({ id, label, icon, category }));
-  return {
-    id: row.id,
-    slug: row.slug,
-    name: row.name,
-    short_description: row.short_description,
-    description: row.description,
-    capacity_adults: row.capacity_adults,
-    capacity_children: row.capacity_children,
-    beds: row.beds,
-    size_m2: row.size_m2 === null ? null : Number(row.size_m2),
-    base_price: row.base_price === null ? null : Number(row.base_price),
-    photos,
-    amenities,
-  };
-}
-
-export async function getRoomTypes(): Promise<RoomType[]> {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag(CATALOG_TAG);
-  const db = createPublicClient();
-  const { data, error } = await db
-    .from("room_types")
-    .select(ROOM_SELECT)
-    .eq("is_active", true)
-    .order("sort_order")
-    .order("name");
-  if (error) throw error;
-  return (data as unknown as RoomRow[]).map(mapRoom);
-}
-
-export async function getRoomType(slug: string): Promise<RoomType | null> {
-  const rooms = await getRoomTypes();
-  return rooms.find((r) => r.slug === slug) ?? null;
 }
 
 export async function getServices(): Promise<Amenity[]> {
@@ -116,4 +59,68 @@ export async function getServices(): Promise<Amenity[]> {
     .order("sort_order");
   if (error) throw error;
   return (data ?? []) as Amenity[];
+}
+
+// ---------------------------------------------------------------------------
+// Rooms (each room is bookable on its own)
+// ---------------------------------------------------------------------------
+export function storageUrl(path: string | null | undefined) {
+  return path ? `${publicEnv.supabaseUrl}/storage/v1/object/public/room-photos/${path}` : null;
+}
+
+type RoomJson = Omit<Room, "photos" | "base_price" | "size_m2"> & {
+  base_price: number | string | null;
+  size_m2: number | string | null;
+  photos: { id: string; storage_path: string; alt: string | null }[];
+};
+
+export async function getRooms(): Promise<Room[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(CATALOG_TAG);
+  const db = createPublicClient();
+  const { data, error } = await db.rpc("public_list_rooms");
+  if (error) throw error;
+  return ((data ?? []) as RoomJson[]).map((r) => ({
+    ...r,
+    base_price: r.base_price === null ? null : Number(r.base_price),
+    size_m2: r.size_m2 === null ? null : Number(r.size_m2),
+    photos: r.photos.map((p) => ({ id: p.id, url: storageUrl(p.storage_path) ?? "", alt: p.alt, placeholder: false })),
+  }));
+}
+
+export async function getRoom(slug: string): Promise<Room | null> {
+  const rooms = await getRooms();
+  return rooms.find((r) => r.slug === slug) ?? null;
+}
+
+export async function getCategories(): Promise<PublicCategory[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(CATALOG_TAG);
+  const db = createPublicClient();
+  const [{ data, error }, rooms] = await Promise.all([
+    db.from("room_types")
+      .select("id, slug, name, short_description, capacity_adults, capacity_children, base_price, sort_order")
+      .eq("is_active", true)
+      .order("sort_order")
+      .order("name"),
+    getRooms(),
+  ]);
+  if (error) throw error;
+  return (data ?? []).map((c) => {
+    const inCat = rooms.filter((r) => r.category.id === c.id);
+    const prices = inCat.map((r) => r.base_price).filter((p): p is number => p !== null);
+    const withPhoto = inCat.find((r) => r.photos.length > 0);
+    return {
+      id: c.id,
+      slug: c.slug,
+      name: c.name,
+      description: c.short_description,
+      capacity: inCat.length ? Math.max(...inCat.map((r) => r.capacity)) : c.capacity_adults + c.capacity_children,
+      from_price: prices.length ? Math.min(...prices) : c.base_price === null ? null : Number(c.base_price),
+      cover: withPhoto?.photos[0] ?? null,
+      rooms: inCat.length,
+    };
+  });
 }

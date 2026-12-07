@@ -214,3 +214,172 @@
 .delay-1 { animation-delay: 120ms; }
 .delay-2 { animation-delay: 240ms; }
 .delay-3 { animation-delay: 360ms; }
+
+/* ==========================================================================
+ * Public website: light, airy "glass" theme in the MAKAREM colours.
+ * The <html class="site"> scope re-points the same tokens, so shared
+ * components (calendar, guest picker, forms) follow automatically.
+ * The admin keeps the dark theme above.
+ * ========================================================================== */
+html.site {
+  --color-ink: #f8f2e7;          /* page: ivory paper */
+  --color-night: #f1e7d6;        /* alternate sections */
+  --color-coal: #fffbf4;         /* cards, inputs */
+  --color-smoke: #eadfcb;
+  --color-line: rgb(94 21 39 / 0.12);
+  --color-ivory: #3a0d19;        /* primary text: deep bordeaux */
+  --color-sand: #6f4a4f;         /* secondary text */
+  --color-mist: #8f766c;         /* tertiary text */
+  --color-gold: #a9843f;         /* gold, deepened for light backgrounds */
+  --color-gold-light: #8a6a2e;   /* hover state on light */
+  --color-success: #3f7a4c;
+  --color-warning: #9a6b12;
+  --color-danger: #b0423a;
+  color-scheme: light;
+  background: var(--color-ink);
+}
+html.site body {
+  background:
+    radial-gradient(ellipse 70% 50% at 100% 0%, rgb(201 164 100 / 0.16), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 0% 30%, rgb(94 21 39 / 0.07), transparent 60%),
+    var(--color-ink);
+  font-weight: 400;
+}
+html.site ::selection { background: var(--color-wine); color: #f4ead8; }
+html.site :focus-visible { outline-color: var(--color-wine); }
+
+/* Pill buttons with a round arrow badge (see components/ui/pill-link.tsx). */
+html.site .btn {
+  border-radius: 999px;
+  letter-spacing: 0.14em;
+  font-size: 0.72rem;
+}
+html.site .btn-gold { background: var(--color-wine); color: #f8f2e7; }
+html.site .btn-gold:not(:disabled):hover { background: var(--color-wine-light); }
+html.site .btn-outline { border-color: rgb(94 21 39 / 0.25); color: var(--color-wine); }
+html.site .btn-outline:not(:disabled):hover { border-color: var(--color-wine); background: rgb(94 21 39 / 0.05); color: var(--color-wine); }
+html.site .btn-ghost { color: var(--color-sand); }
+html.site .btn-ghost:hover { color: var(--color-wine); }
+.btn-light { background: #f8f2e7; color: var(--color-wine); }
+.btn-light:not(:disabled):hover { background: #fff; }
+.btn-glass {
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  backdrop-filter: blur(14px);
+}
+.btn-glass:hover { background: rgb(255 255 255 / 0.24); }
+.btn-arrow {
+  display: inline-flex;
+  height: 2.1rem;
+  width: 2.1rem;
+  margin-inline-end: -1.2rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.16);
+  transition: transform 400ms var(--ease-luxe);
+}
+.btn:hover .btn-arrow { transform: rotate(-45deg); }
+.btn-light .btn-arrow, .btn-outline .btn-arrow { background: rgb(94 21 39 / 0.1); }
+[dir="rtl"] .btn-arrow { transform: scaleX(-1); }
+
+html.site .field {
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.75);
+  border-color: rgb(94 21 39 / 0.14);
+}
+html.site .field::placeholder { color: rgb(111 74 79 / 0.5); }
+html.site .field:focus { background: #fff; border-color: var(--color-wine); box-shadow: 0 0 0 4px rgb(94 21 39 / 0.08); }
+html.site .label { color: var(--color-mist); letter-spacing: 0.16em; }
+html.site .eyebrow { color: var(--color-gold); }
+html.site .gold-rule { background: var(--color-gold); }
+
+/* Glass surfaces. */
+.glass {
+  background: rgb(255 255 255 / 0.55);
+  border: 1px solid rgb(255 255 255 / 0.7);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 30px 60px -35px rgb(58 13 25 / 0.35);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+.glass-dark {
+  background: rgb(30 8 15 / 0.35);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  color: #fff;
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+}
+.card {
+  border-radius: 1.75rem;
+  background: rgb(255 251 244 / 0.85);
+  border: 1px solid rgb(94 21 39 / 0.08);
+  box-shadow: 0 30px 60px -40px rgb(58 13 25 / 0.35);
+}
+.card-hover { transition: transform 600ms var(--ease-luxe), box-shadow 600ms var(--ease-luxe); }
+.card-hover:hover { transform: translateY(-6px); box-shadow: 0 40px 70px -40px rgb(58 13 25 / 0.5); }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0.45rem 1rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  border: 1px solid rgb(94 21 39 / 0.15);
+  color: var(--color-sand);
+  transition: background-color 300ms, color 300ms, border-color 300ms;
+}
+.chip:hover { border-color: var(--color-wine); color: var(--color-wine); }
+.chip[aria-pressed="true"], .chip[aria-current="true"] { background: var(--color-wine); border-color: var(--color-wine); color: #f8f2e7; }
+
+/* Big headlines: accent word in gold italic. */
+.headline {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 0.95;
+  font-weight: 500;
+}
+.accent { color: var(--color-gold); font-style: italic; text-transform: none; font-weight: 400; }
+
+/* Parallax (see components/ui/parallax.tsx). */
+.parallax { will-change: transform; transform: translate3d(0, var(--parallax, 0px), 0) scale(1.08); }
+
+/* Room card photo zoom. */
+.zoom > * { transition: transform 1400ms var(--ease-luxe); }
+.group:hover .zoom > * { transform: scale(1.06); }
+
+@keyframes marquee { to { transform: translateX(-50%); } }
+.marquee { animation: marquee 40s linear infinite; }
+.marquee:hover { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .parallax { transform: none; }
+  .marquee { animation: none; }
+}
+
+/* Dark burgundy islands inside the light site (CTA banner, footer). */
+.on-dark {
+  --color-ink: #170910;
+  --color-night: #1f0c15;
+  --color-coal: #2a111b;
+  --color-smoke: #3b1826;
+  --color-ivory: #f4ead8;
+  --color-sand: #d8c5ab;
+  --color-mist: #b39b8e;
+  --color-gold: #c9a464;
+  --color-gold-light: #e2c68e;
+  --color-line: rgb(244 234 216 / 0.14);
+  color: var(--color-ivory);
+}
+html.site .on-dark .btn-outline { border-color: rgb(244 234 216 / 0.3); color: #f4ead8; }
+html.site .on-dark .btn-outline:not(:disabled):hover { border-color: #e2c68e; background: rgb(244 234 216 / 0.06); color: #e2c68e; }
+.velvet-light {
+  background:
+    radial-gradient(ellipse 70% 90% at 90% 0%, rgb(201 164 100 / 0.28), transparent 60%),
+    radial-gradient(ellipse 60% 80% at 0% 100%, rgb(125 34 54 / 0.8), transparent 70%),
+    linear-gradient(150deg, #5e1527 0%, #3a0d19 60%, #22070f 100%);
+}
+.cal-sel { background: var(--color-gold); color: var(--color-ink); }
+html.site .cal-sel { background: var(--color-wine); color: #f8f2e7; }

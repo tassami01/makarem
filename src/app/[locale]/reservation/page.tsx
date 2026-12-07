@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { getRoomTypes, getSettings } from "@/lib/data/catalog";
+import { getRooms, getSettings } from "@/lib/data/catalog";
 import { getDictionary } from "@/lib/i18n";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 import { whatsappLink } from "@/lib/booking/phone";
 import { BookingWizard } from "@/components/booking/booking-wizard";
-import { SectionHeading } from "@/components/ui/section-heading";
+import { Headline } from "@/components/ui/headline";
 import { WhatsAppIcon } from "@/components/site/whatsapp-icon";
 import { PageTransition } from "@/components/ui/page-transition";
 
@@ -31,9 +31,10 @@ export default async function BookingPage({ params, searchParams }: Props) {
 
   return (
     <PageTransition>
-    <div className="mx-auto max-w-7xl px-5 pb-28 pt-36 md:px-8 md:pt-44">
-      <SectionHeading as="h1" eyebrow={dict.nav.book} title={dict.booking.title} align="start" />
-      <div className="mt-14">
+    <div className="mx-auto max-w-7xl px-5 pb-28 pt-32 md:px-8 md:pt-40">
+      <p className="eyebrow animate-rise">{dict.nav.book}</p>
+      <Headline as="h1" a={dict.booking.title} className="animate-rise delay-1 mt-5 text-5xl text-ivory md:text-6xl" />
+      <div className="mt-12">
         <Suspense fallback={<div className="min-h-[60vh]" />}>
           <Wizard locale={locale} searchParams={searchParams} />
         </Suspense>
@@ -45,13 +46,13 @@ export default async function BookingPage({ params, searchParams }: Props) {
 
 async function Wizard({ locale, searchParams }: { locale: Locale; searchParams: Props["searchParams"] }) {
   const dict = getDictionary(locale);
-  const [sp, rooms, settings] = await Promise.all([searchParams, getRoomTypes(), getSettings()]);
-  const bookable = rooms.filter((r) => r.base_price !== null);
+  const [sp, rooms, settings] = await Promise.all([searchParams, getRooms(), getSettings()]);
+  const bookable = rooms.filter((r) => r.base_price !== null && !r.under_maintenance);
 
   if (bookable.length === 0) {
     const wa = whatsappLink(settings.whatsapp_number, dict.whatsapp.defaultMessage);
     return (
-      <div className="velvet max-w-xl border border-gold/20 px-8 py-12">
+      <div className="card glass max-w-xl px-8 py-12">
         <p className="text-sand">{dict.rooms.empty}</p>
         {wa && (
           <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-gold mt-8">

@@ -151,3 +151,67 @@ export async function setTypeAmenity(form: FormData) {
   }
   updateTag(CATALOG_TAG);
 }
+
+// ---------------------------------------------------------------------------
+// Website content: hero photo, key figures, testimonials (entered by staff).
+// ---------------------------------------------------------------------------
+const HERO_TYPES = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png", "image/avif": "avif" } as const;
+const HERO_PATH = /^site\/hero-[0-9a-f-]{36}\.(webp|jpg|png|avif)$/;
+
+export async function prepareHeroUpload(contentType: string): Promise<{ path: string; token: string } | { error: string }> {
+  const ext = HERO_TYPES[contentType as keyof typeof HERO_TYPES];
+  if (!ext) return { error: "Format non pris en charge (JPEG, PNG, WebP ou AVIF)." };
+  const { supabase } = await requireStaff();
+  const { data, error } = await supabase.storage.from("room-photos").createSignedUploadUrl(`site/hero-${crypto.randomUUID()}.${ext}`);
+  if (error || !data) return { error: "Impossible de préparer l'envoi de la photo." };
+  return { path: data.path, token: data.token };
+}
+
+/** Sets (or removes, with null) the home page photo; the previous file is deleted. */
+export async function setHeroImage(path: string | null): Promise<ActionState> {
+  if (path !== null && !HERO_PATH.test(path)) return { error: ADMIN_ERRORS.generic };
+  const { supabase } = await requireStaff();
+  const { data: before } = await supabase.from("motel_settings").select("hero_image").eq("id", 1).maybeSingle();
+  const { error } = await supabase.from("motel_settings").update({ hero_image: path }).eq("id", 1);
+  if (error) return { error: ADMIN_ERRORS.generic };
+  const old = before?.hero_image as string | null | undefined;
+  if (old && old !== path && HERO_PATH.test(old)) await supabase.storage.from("room-photos").remove([old]);
+  updateTag(SETTINGS_TAG);
+  refresh();
+  return { ok: path ? "Photo d'accueil mise à jour." : "Photo d'accueil retirée." };
+}
+
+export async function saveSiteContent(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const all = (k: string) => form.getAll(k).map((v) => String(v).trim());
+  const hv = all("highlight_value");
+  const hl = all("highlight_label");
+  const highlights = hv
+    .map((value, i) => ({ value: value.slice(0, 12), label: (hl[i] ?? "").slice(0, 60) }))
+    .filter((h) => h.value || h.label);
+  if (highlights.some((h) => !h.value || !h.label)) return { error: "Chaque chiffre clé doit avoir une valeur et un libellé." };
+  if (highlights.length > 4) return { error: "4 chiffres clés maximum." };
+
+  const tn = all("testimonial_name");
+  const tt = all("testimonial_text");
+  const to = all("testimonial_origin");
+  const tr = all("testimonial_rating");
+  const testimonials = tn
+    .map((name, i) => {
+      const rating = Number(tr[i]);
+      return {
+        name: name.slice(0, 80),
+        text: (tt[i] ?? "").slice(0, 600),
+        ...(to[i] ? { origin: to[i].slice(0, 80) } : {}),
+        ...(Number.isInteger(rating) && rating >= 1 && rating <= 5 ? { rating } : {}),
+      };
+    })
+    .filter((x) => x.name || x.text);
+  if (testimonials.some((x) => !x.name || !x.text)) return { error: "Chaque témoignage doit avoir un nom et un texte." };
+  if (testimonials.length > 12) return { error: "12 témoignages maximum." };
+
+  const { supabase } = await requireStaff();
+  const { error } = await supabase.from("motel_settings").update({ highlights, testimonials }).eq("id", 1);
+  if (error) return { error: ADMIN_ERRORS.generic };
+  updateTag(SETTINGS_TAG);
+  return { ok: "Contenu du site enregistré." };
+}

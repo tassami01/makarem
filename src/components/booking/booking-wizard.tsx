@@ -1,65 +1,80 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, BadgeCheck, BedDouble, CalendarDays, Check, Clock, CreditCard, Loader2, Lock, Mail, MessageSquare, Phone, User, Users } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertCircle, BadgeCheck, BedDouble, CalendarDays, Check, Clock, CreditCard, Expand, Loader2, Lock, Mail,
+  Maximize2, MessageSquare, Phone, User, Users,
+} from "lucide-react";
 import { addDays, formatDate, formatMoney, motelToday, nightsBetween } from "@/lib/booking/format";
 import { normalizePhone } from "@/lib/booking/phone";
 import { useDictionary } from "@/lib/i18n/dictionaries";
 import type { Locale } from "@/lib/i18n/config";
-import type { AvailabilityResult, Policy, RoomType } from "@/lib/data/types";
+import type { Policy, Room, RoomSearchResult } from "@/lib/data/types";
 import { DateRangeCalendar, type DateRange } from "./date-range-calendar";
 import { GuestPicker } from "./guest-picker";
 import { RoomImage } from "@/components/rooms/room-image";
+import { PhotoLightbox } from "@/components/rooms/photo-lightbox";
+import { AmenityIcon } from "@/components/ui/amenity-icon";
+import { ArrowBadge } from "@/components/ui/arrow-badge";
 
 type Initial = { roomSlug?: string; checkIn?: string; checkOut?: string; adults?: number; children?: number };
 
 type Props = {
   locale: Locale;
-  rooms: RoomType[];
+  rooms: Room[];
   currency: string;
   horizonDays: number;
   policies: Policy[];
   initial: Initial;
 };
 
-type Quote =
+type Search =
   | { state: "idle" }
   | { state: "loading" }
-  | { state: "ok"; total: number; nightly: { date: string; price: number | null }[]; available: number }
-  | { state: "unavailable" }
+  | { state: "ok"; results: RoomSearchResult[] }
   | { state: "error"; code: string };
 
+type Nightly = { date: string; price: number | null }[];
 type Details = { firstName: string; lastName: string; phone: string; email: string; note: string; arrival: string };
 type FieldKey = keyof Details | "fullName" | "accept";
 const ARRIVAL_KEYS = ["before_14", "14_18", "18_22", "after_22"] as const;
-
 const STEP_COUNT = 4;
 
 export function BookingWizard({ locale, rooms, currency, horizonDays, policies, initial }: Props) {
   const dict = useDictionary(locale);
   const router = useRouter();
+  const top = useRef<HTMLDivElement>(null);
 
-  const initialRoom = rooms.find((r) => r.slug === initial.roomSlug) ?? (rooms.length === 1 ? rooms[0] : undefined);
+  const preselected = rooms.find((r) => r.slug === initial.roomSlug);
+  const startsWithDates = Boolean(initial.checkIn && initial.checkOut);
   const [today, setToday] = useState<string | null>(null);
-  const [step, setStep] = useState(initialRoom ? 1 : 0);
-  const [roomId, setRoomId] = useState<string | undefined>(initialRoom?.id);
-  const [range, setRange] = useState<DateRange>({
-    checkIn: initial.checkIn ?? null,
-    checkOut: initial.checkOut ?? null,
+  const [step, setStep] = useState(startsWithDates ? 1 : 0);
+  const [range, setRange] = useState<DateRange>({ checkIn: initial.checkIn ?? null, checkOut: initial.checkOut ?? null });
+  const [guests, setGuests] = useState({
+    adults: Math.min(initial.adults ?? 2, preselected?.capacity ?? 20),
+    children: initial.children ?? 0,
   });
-  const [guests, setGuests] = useState({ adults: initial.adults ?? 2, children: initial.children ?? 0 });
   const [blocked, setBlocked] = useState<Set<string>>(new Set());
-  const [quote, setQuote] = useState<Quote>({ state: "idle" });
+  const [search, setSearch] = useState<Search>({ state: "idle" });
+  const [roomId, setRoomId] = useState<string | undefined>(preselected?.id);
+  const [nightly, setNightly] = useState<Nightly>([]);
+  const [category, setCategory] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{ room: Room; index: number } | null>(null);
   const [details, setDetails] = useState<Details>({ firstName: "", lastName: "", phone: "", email: "", note: "", arrival: "" });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({});
   const [accept, setAccept] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
 
-  const room = rooms.find((r) => r.id === roomId);
+  const byId = useMemo(() => new Map(rooms.map((r) => [r.id, r])), [rooms]);
+  const room = roomId ? byId.get(roomId) : undefined;
+  const results = search.state === "ok" ? search.results : [];
+  const selected = results.find((r) => r.room_id === roomId);
   const fullName = `${details.firstName.trim()} ${details.lastName.trim()}`.trim();
   const nights = range.checkIn && range.checkOut ? nightsBetween(range.checkIn, range.checkOut) : 0;
+  const totalGuests = guests.adults + guests.children;
+  const maxCapacity = preselected?.capacity ?? Math.max(1, ...rooms.map((r) => r.capacity));
   const money = useCallback((n: number | null | undefined) => formatMoney(n, currency, locale) ?? "—", [currency, locale]);
 
   // "Today" is read in the browser, at the motel's timezone.
@@ -68,62 +83,75 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
     setToday(motelToday());
   }, []);
 
-  // Unavailable nights for the selected room type.
+  // A room chosen from its page: grey out the nights it is already taken.
   useEffect(() => {
-    if (!roomId || !today) return;
+    if (!preselected || !today) return;
     const ctrl = new AbortController();
     const to = addDays(today, Math.min(horizonDays, 400));
-    fetch(`/api/room-types/${roomId}/unavailable?from=${today}&to=${to}`, { signal: ctrl.signal })
+    fetch(`/api/rooms/${preselected.id}/unavailable?from=${today}&to=${to}`, { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : { nights: [] }))
       .then((d: { nights: string[] }) => setBlocked(new Set(d.nights)))
       .catch(() => {});
     return () => ctrl.abort();
-  }, [roomId, today, horizonDays]);
+  }, [preselected, today, horizonDays]);
 
-  // Live availability + price for the chosen room, dates and guests.
-  const runQuote = useCallback(
+  // Free rooms that fit the group, for the chosen dates.
+  const runSearch = useCallback(
     async (signal?: AbortSignal) => {
-      if (!roomId || !range.checkIn || !range.checkOut) {
-        setQuote({ state: "idle" });
-        return;
-      }
-      setQuote({ state: "loading" });
+      if (!range.checkIn || !range.checkOut) return;
+      setSearch({ state: "loading" });
       const q = new URLSearchParams({
         checkIn: range.checkIn,
         checkOut: range.checkOut,
         adults: String(guests.adults),
         children: String(guests.children),
-        roomTypeId: roomId,
       });
       try {
         const res = await fetch(`/api/availability?${q}`, { signal });
-        const data = (await res.json()) as {
-          results?: AvailabilityResult[];
-          nightly?: { date: string; price: number | null }[];
-          error?: string;
-        };
+        const data = (await res.json()) as { results?: RoomSearchResult[]; error?: string };
         if (!res.ok) {
-          setQuote({ state: "error", code: data.error ?? "generic" });
+          setSearch({ state: "error", code: data.error ?? "generic" });
           return;
         }
-        const r = data.results?.find((x) => x.room_type_id === roomId);
-        if (!r || !r.priced) setQuote({ state: "error", code: "MKR_PRICE_NOT_SET" });
-        else if (!r.fits_guests) setQuote({ state: "error", code: "MKR_TOO_MANY_GUESTS" });
-        else if (r.available_rooms < 1) setQuote({ state: "unavailable" });
-        else setQuote({ state: "ok", total: Number(r.total_amount), nightly: data.nightly ?? [], available: r.available_rooms });
+        const list = (data.results ?? []).filter((r) => byId.has(r.room_id));
+        setSearch({ state: "ok", results: list });
+        setRoomId((current) => {
+          if (current && list.some((r) => r.room_id === current)) return current;
+          if (preselected && current === preselected.id) setBanner(dict.booking.preselectedGone);
+          return undefined;
+        });
       } catch (e) {
-        if ((e as Error).name !== "AbortError") setQuote({ state: "error", code: "generic" });
+        if ((e as Error).name !== "AbortError") setSearch({ state: "error", code: "generic" });
       }
     },
-    [roomId, range.checkIn, range.checkOut, guests.adults, guests.children],
+    [range.checkIn, range.checkOut, guests.adults, guests.children, byId, preselected, dict.booking.preselectedGone],
   );
 
   useEffect(() => {
+    if (step !== 1) return;
     const ctrl = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void runQuote(ctrl.signal);
+    void runSearch(ctrl.signal);
     return () => ctrl.abort();
-  }, [runQuote]);
+  }, [step, runSearch]);
+
+  // Night-by-night price of the selected room.
+  useEffect(() => {
+    if (!selected || !range.checkIn || !range.checkOut) return;
+    const ctrl = new AbortController();
+    const q = new URLSearchParams({
+      checkIn: range.checkIn,
+      checkOut: range.checkOut,
+      adults: String(guests.adults),
+      children: String(guests.children),
+      roomId: selected.room_id,
+    });
+    fetch(`/api/availability?${q}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d: { nightly?: Nightly }) => setNightly(d.nightly ?? []))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [selected, range.checkIn, range.checkOut, guests.adults, guests.children]);
 
   function validateDetails(): boolean {
     const errs: typeof fieldErrors = {};
@@ -136,12 +164,17 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
     return Object.keys(errs).length === 0;
   }
 
+  function goTo(s: number) {
+    setStep(s);
+    top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   async function submit() {
     if (!accept) {
       setFieldErrors((e) => ({ ...e, accept: dict.errors.policies_required }));
       return;
     }
-    if (!room || quote.state !== "ok" || !range.checkIn || !range.checkOut) return;
+    if (!room || !selected || !range.checkIn || !range.checkOut) return;
     setSubmitting(true);
     setBanner(null);
     try {
@@ -149,7 +182,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          roomTypeId: room.id,
+          roomId: room.id,
           checkIn: range.checkIn,
           checkOut: range.checkOut,
           adults: guests.adults,
@@ -159,15 +192,11 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
           email: details.email || undefined,
           note: details.note || undefined,
           arrivalWindow: details.arrival || undefined,
-          expectedTotal: quote.total,
+          expectedTotal: selected.total_amount,
           acceptPolicies: true,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        reference?: string;
-        error?: string;
-        fields?: Record<string, string>;
-      };
+      const data = (await res.json().catch(() => ({}))) as { reference?: string; error?: string; fields?: Record<string, string> };
       if (res.ok && data.reference) {
         router.push(`/${locale}/reservation/${data.reference}`);
         return;
@@ -175,17 +204,16 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
       const code = data.error ?? "generic";
       if (code === "validation" && data.fields) {
         const map = dict.errors as Record<string, string>;
-        setFieldErrors(
-          Object.fromEntries(Object.entries(data.fields).map(([k, v]) => [k, map[v] ?? dict.errors.generic])),
-        );
-        setStep(2);
-      } else if (code === "MKR_UNAVAILABLE") {
+        setFieldErrors(Object.fromEntries(Object.entries(data.fields).map(([k, v]) => [k, map[v] ?? dict.errors.generic])));
+        goTo(2);
+      } else if (code === "MKR_UNAVAILABLE" || code === "MKR_MAINTENANCE" || code === "MKR_ROOM_TYPE_UNAVAILABLE") {
         setBanner(dict.errors.MKR_UNAVAILABLE);
-        setStep(1);
-        setRange({ checkIn: range.checkIn, checkOut: null });
+        setRoomId(undefined);
+        goTo(1);
+        await runSearch();
       } else if (code === "MKR_PRICE_CHANGED") {
         setBanner(dict.errors.MKR_PRICE_CHANGED);
-        await runQuote();
+        await runSearch();
       } else {
         setBanner((dict.errors as Record<string, string>)[code] ?? dict.errors.generic);
       }
@@ -196,65 +224,52 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
     }
   }
 
-  const canContinue = useMemo(() => {
-    if (step === 0) return Boolean(room);
-    if (step === 1) return quote.state === "ok";
-    return true;
-  }, [step, room, quote.state]);
+  const canContinue = step === 0 ? Boolean(range.checkIn && range.checkOut) : step === 1 ? Boolean(selected) : true;
 
   function next() {
     setBanner(null);
     if (step === 2 && !validateDetails()) return;
-    setStep((s) => Math.min(STEP_COUNT - 1, s + 1));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    goTo(Math.min(STEP_COUNT - 1, step + 1));
   }
   function back() {
     setBanner(null);
-    setStep((s) => Math.max(0, s - 1));
+    goTo(Math.max(0, step - 1));
   }
 
-  const stepTotal = dict.booking.steps.length;
   const set = (k: keyof Details) => (v: string) => {
     setDetails((d) => ({ ...d, [k]: v }));
     setFieldErrors((f) => ({ ...f, [k]: undefined, fullName: undefined }));
   };
 
+  const freeRooms = results.map((r) => ({ result: r, room: byId.get(r.room_id)! }));
+  const freeCategories = [...new Map(freeRooms.map(({ room: r }) => [r.category.id, r.category])).values()];
+  const visible = category ? freeRooms.filter((x) => x.room.category.id === category) : freeRooms;
+
   return (
-    <div className="grid gap-10 lg:grid-cols-[1.6fr_1fr] lg:gap-12">
-      <div className="velvet border border-gold/20 shadow-[0_40px_90px_-40px_rgb(0_0_0/0.8)]">
+    <div ref={top} className="grid scroll-mt-28 gap-8 lg:grid-cols-[1.65fr_1fr] lg:gap-10">
+      <div className="card glass overflow-hidden">
         {/* Stepper */}
-        <div className="border-b border-gold/15 px-6 pb-7 pt-8 md:px-10">
-          <p className="text-[0.68rem] uppercase tracking-[0.22em] text-gold/80">{dict.booking.stepOf(step + 1, stepTotal)}</p>
+        <div className="border-b border-line px-6 pb-6 pt-7 md:px-10">
+          <p className="text-[0.68rem] uppercase tracking-[0.22em] text-gold">{dict.booking.stepOf(step + 1, STEP_COUNT)}</p>
           <ol className="mt-5 flex items-center" aria-label="Étapes">
             {dict.booking.steps.map((label, i) => {
               const done = i < step;
               const current = i === step;
               return (
                 <li key={label} className="flex flex-1 items-center last:flex-none" aria-current={current ? "step" : undefined}>
-                  <button
-                    type="button"
-                    disabled={!done}
-                    onClick={() => done && setStep(i)}
-                    className="group flex items-center gap-3 disabled:cursor-default"
-                  >
+                  <button type="button" disabled={!done} onClick={() => done && goTo(i)} className="group flex items-center gap-3 disabled:cursor-default">
                     <span
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm transition-colors duration-500 ${
-                        current
-                          ? "border-gold bg-gold text-ink"
-                          : done
-                            ? "border-gold/60 text-gold group-hover:bg-gold/10"
-                            : "border-line text-mist"
+                        current ? "border-wine bg-wine text-[#f8f2e7]" : done ? "border-wine/40 text-wine group-hover:bg-wine/5" : "border-line text-mist"
                       }`}
                     >
                       {done ? <Check size={15} strokeWidth={2} /> : <span className="font-display text-base">{i + 1}</span>}
                     </span>
-                    <span className={`hidden text-[0.68rem] uppercase tracking-[0.18em] md:block ${current ? "text-ivory" : done ? "text-gold" : "text-mist"}`}>
-                      {label}
-                    </span>
+                    <span className={`hidden text-[0.68rem] uppercase tracking-[0.16em] md:block ${current ? "text-ivory" : done ? "text-wine" : "text-mist"}`}>{label}</span>
                   </button>
-                  {i < stepTotal - 1 && (
+                  {i < STEP_COUNT - 1 && (
                     <span className="mx-3 h-px flex-1 bg-line">
-                      <span className={`block h-px bg-gold transition-[width] duration-700 ease-[var(--ease-luxe)] ${i < step ? "w-full" : "w-0"}`} />
+                      <span className={`block h-px bg-wine transition-[width] duration-700 ease-[var(--ease-luxe)] ${i < step ? "w-full" : "w-0"}`} />
                     </span>
                   )}
                 </li>
@@ -263,61 +278,26 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
           </ol>
         </div>
 
-        <div className="px-6 py-9 md:px-10 md:py-11">
+        <div className="px-5 py-8 md:px-10 md:py-10">
           {banner && (
-            <div role="alert" className="mb-8 flex gap-3 border border-danger/40 bg-danger/10 px-5 py-4 text-sm text-ivory">
+            <div role="alert" className="mb-8 flex gap-3 rounded-2xl border border-danger/30 bg-danger/8 px-5 py-4 text-sm text-ivory">
               <AlertCircle size={18} strokeWidth={1.5} className="mt-0.5 shrink-0 text-danger" />
               {banner}
             </div>
           )}
 
           <div key={step} className="animate-rise">
+            {/* Step 1: dates and guests */}
             {step === 0 && (
-              <fieldset>
-                <legend className="display mb-2 text-3xl text-ivory md:text-4xl">{dict.booking.chooseRoom}</legend>
-                <span className="gold-rule mb-9 mt-5" />
-                <div className="grid gap-4">
-                  {rooms.map((r) => {
-                    const selected = r.id === roomId;
-                    return (
-                      <label
-                        key={r.id}
-                        className={`group flex cursor-pointer gap-5 border p-4 transition-[border-color,background-color] duration-500 ${
-                          selected ? "border-gold bg-ink/40" : "border-gold/15 bg-ink/20 hover:border-gold/40"
-                        }`}
-                      >
-                        <input type="radio" name="room" value={r.id} checked={selected} onChange={() => setRoomId(r.id)} className="sr-only" />
-                        <span className="relative block aspect-[4/3] w-28 shrink-0 overflow-hidden sm:w-44">
-                          <span className="absolute inset-0 transition-transform duration-[1400ms] ease-[var(--ease-luxe)] group-hover:scale-105">
-                            <RoomImage src={r.photos[0]?.url} alt={r.photos[0]?.alt ?? r.name} sizes="176px" placeholderLabel="" />
-                          </span>
-                        </span>
-                        <span className="flex flex-1 flex-col justify-center">
-                          <span className="display text-xl text-ivory sm:text-2xl">{r.name}</span>
-                          <span className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-sand">
-                            <span className="inline-flex items-center gap-1.5"><Users size={13} strokeWidth={1.25} className="text-gold" />{dict.rooms.capacity(r.capacity_adults, r.capacity_children)}</span>
-                            {r.beds && <span className="inline-flex items-center gap-1.5"><BedDouble size={13} strokeWidth={1.25} className="text-gold" />{r.beds}</span>}
-                          </span>
-                          <span className="mt-3 text-sm text-gold-light">
-                            {dict.rooms.from} <span className="font-display text-lg">{money(r.base_price)}</span> <span className="text-sand">{dict.rooms.perNight}</span>
-                          </span>
-                        </span>
-                        <span className={`mt-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ${selected ? "border-gold bg-gold text-ink" : "border-gold/30"}`}>
-                          {selected && <Check size={14} strokeWidth={2} />}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </fieldset>
-            )}
-
-            {step === 1 && room && (
               <section>
-                <h2 className="display text-3xl text-ivory md:text-4xl">{dict.booking.chooseDates}</h2>
-                <p className="mt-2 text-sm text-sand">{room.name}</p>
-                <span className="gold-rule mb-9 mt-5" />
-                <div className="border border-gold/15 bg-ink/30 p-5 md:p-7">
+                <h2 className="headline text-3xl text-ivory md:text-4xl">{dict.booking.whenWho}</h2>
+                <p className="mt-3 max-w-xl text-sm text-sand">{dict.booking.whenWhoHint}</p>
+                {preselected && (
+                  <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-wine/8 px-4 py-1.5 text-xs text-wine">
+                    <BedDouble size={14} /> {preselected.title} · n° {preselected.label}
+                  </p>
+                )}
+                <div className="mt-8 rounded-[1.5rem] border border-line bg-coal/80 p-5 md:p-7">
                   {today ? (
                     <DateRangeCalendar
                       value={range}
@@ -331,37 +311,146 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                     <div className="h-80" />
                   )}
                 </div>
-                <div className="mt-5 border border-gold/15 bg-ink/30 px-5 py-2 md:px-7">
+                <div className="mt-4 rounded-[1.5rem] border border-line bg-coal/80 px-5 py-2 md:px-7">
                   <GuestPicker
                     adults={guests.adults}
                     kids={guests.children}
                     onChange={setGuests}
                     labels={dict.search}
-                    maxAdults={room.capacity_adults}
-                    maxChildren={room.capacity_children}
+                    maxAdults={Math.max(1, maxCapacity - guests.children)}
+                    maxChildren={Math.max(0, maxCapacity - guests.adults)}
                   />
                 </div>
-                <div className="mt-6 min-h-12 text-sm" aria-live="polite">
-                  {range.checkIn && !range.checkOut && <p className="text-sand">{dict.calendar.selectCheckOut}</p>}
-                  {quote.state === "loading" && (
-                    <p className="flex items-center gap-2 text-sand"><Loader2 size={16} className="animate-spin" /> {dict.booking.checking}</p>
-                  )}
-                  {quote.state === "ok" && (
-                    <p className="flex items-center gap-2 text-success"><Check size={16} /> {dict.booking.available}</p>
-                  )}
-                  {quote.state === "unavailable" && <p className="text-danger">{dict.booking.unavailable}</p>}
-                  {quote.state === "error" && (
-                    <p className="text-danger">{(dict.errors as Record<string, string>)[quote.code] ?? dict.errors.generic}</p>
-                  )}
-                </div>
+                <p className="mt-4 min-h-6 text-sm text-sand" aria-live="polite">
+                  {range.checkIn && !range.checkOut
+                    ? dict.calendar.selectCheckOut
+                    : range.checkIn && range.checkOut
+                      ? `${formatDate(range.checkIn, locale, "short")} → ${formatDate(range.checkOut, locale, "short")} · ${dict.search.nights(nights)} · ${dict.search.guestsSummary(guests.adults, guests.children)}`
+                      : null}
+                </p>
               </section>
             )}
 
+            {/* Step 2: choose a free room */}
+            {step === 1 && (
+              <section>
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                  <div>
+                    <h2 className="headline text-3xl text-ivory md:text-4xl">{dict.booking.chooseRoom}</h2>
+                    {range.checkIn && range.checkOut && (
+                      <p className="mt-3 text-sm text-sand">
+                        {formatDate(range.checkIn, locale, "short")} → {formatDate(range.checkOut, locale, "short")} · {dict.search.nights(nights)} · {dict.search.guestsSummary(guests.adults, guests.children)}
+                      </p>
+                    )}
+                  </div>
+                  <button type="button" onClick={() => goTo(0)} className="chip">
+                    <CalendarDays size={13} /> {dict.booking.changeSearch}
+                  </button>
+                </div>
+
+                {search.state === "loading" && (
+                  <div className="mt-8 grid gap-4" aria-live="polite">
+                    <p className="flex items-center gap-2 text-sm text-sand"><Loader2 size={16} className="animate-spin" /> {dict.booking.checking}</p>
+                    {[0, 1].map((k) => <div key={k} className="h-44 animate-pulse rounded-[1.5rem] bg-smoke/60" />)}
+                  </div>
+                )}
+                {search.state === "error" && (
+                  <p className="mt-8 rounded-2xl bg-danger/8 px-5 py-4 text-sm text-danger">{(dict.errors as Record<string, string>)[search.code] ?? dict.errors.generic}</p>
+                )}
+                {search.state === "ok" && (
+                  <>
+                    <p className="mt-6 text-xs uppercase tracking-[0.18em] text-gold" aria-live="polite">{dict.booking.roomsFor(results.length)}</p>
+                    {results.length === 0 ? (
+                      <p className="mt-4 rounded-[1.5rem] border border-line bg-coal/80 px-6 py-10 text-center text-sm text-sand">{dict.booking.noRooms}</p>
+                    ) : (
+                      <>
+                        {freeCategories.length > 1 && (
+                          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label={dict.rooms.filterLabel}>
+                            <button type="button" className="chip" aria-pressed={category === null} onClick={() => setCategory(null)}>
+                              {dict.rooms.all} <span className="opacity-60">{freeRooms.length}</span>
+                            </button>
+                            {freeCategories.map((c) => (
+                              <button key={c.id} type="button" className="chip" aria-pressed={category === c.id} onClick={() => setCategory(c.id)}>
+                                {c.name} <span className="opacity-60">{freeRooms.filter((x) => x.room.category.id === c.id).length}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <ul className="mt-6 grid gap-4" role="radiogroup" aria-label={dict.booking.chooseRoom}>
+                          {visible.map(({ result, room: r }) => {
+                            const on = r.id === roomId;
+                            return (
+                              <li key={r.id}>
+                                <div
+                                  className={`group grid gap-4 rounded-[1.5rem] border p-3 transition-[border-color,background-color,box-shadow] duration-500 sm:grid-cols-[13rem_1fr] ${
+                                    on ? "border-wine bg-coal shadow-[0_20px_50px_-30px_rgb(58_13_25/0.6)]" : "border-line bg-coal/70 hover:border-wine/40"
+                                  }`}
+                                >
+                                  <div className="relative aspect-[4/3] overflow-hidden rounded-[1.1rem] sm:aspect-auto sm:min-h-44">
+                                    <div className="zoom absolute inset-0">
+                                      <div className="absolute inset-0">
+                                        <RoomImage src={r.photos[0]?.url} alt={r.photos[0]?.alt ?? r.title} sizes="(min-width: 640px) 208px, 100vw" placeholderLabel={dict.rooms.photoSoon} />
+                                      </div>
+                                    </div>
+                                    <span className="glass-dark absolute start-2.5 top-2.5 rounded-full px-2.5 py-0.5 text-[0.6rem] uppercase tracking-[0.16em]">{r.category.name}</span>
+                                    {r.photos.length > 0 && (
+                                      <button type="button" onClick={() => setLightbox({ room: r, index: 0 })} className="glass-dark absolute bottom-2.5 end-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.65rem]">
+                                        <Expand size={11} /> {r.photos.length}
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-col px-1 pb-1 sm:py-1 sm:pe-2">
+                                    <p className="text-[0.64rem] uppercase tracking-[0.2em] text-mist">N° {r.label}</p>
+                                    <h3 className="display text-2xl leading-tight text-ivory">{r.title}</h3>
+                                    {r.short_description && <p className="mt-1.5 line-clamp-2 text-sm text-sand">{r.short_description}</p>}
+                                    <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-sand">
+                                      <span className="inline-flex items-center gap-1.5"><Users size={13} strokeWidth={1.25} className="text-gold" />{dict.rooms.people(r.capacity)}</span>
+                                      {r.beds && <span className="inline-flex items-center gap-1.5"><BedDouble size={13} strokeWidth={1.25} className="text-gold" />{r.beds}</span>}
+                                      {r.size_m2 && <span className="inline-flex items-center gap-1.5"><Maximize2 size={12} strokeWidth={1.25} className="text-gold" />{r.size_m2} m²</span>}
+                                    </p>
+                                    {r.amenities.length > 0 && (
+                                      <ul className="mt-3 flex flex-wrap gap-1.5">
+                                        {r.amenities.slice(0, 6).map((a) => (
+                                          <li key={a.id} className="inline-flex items-center gap-1.5 rounded-full bg-smoke/60 px-2.5 py-1 text-[0.68rem] text-sand">
+                                            <AmenityIcon name={a.icon} label={a.label} size={12} className="text-wine" />
+                                            {a.label}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )}
+                                    <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
+                                      <p className="text-sand">
+                                        <span className="display text-3xl text-wine tabular-nums">{money(result.total_amount)}</span>{" "}
+                                        <span className="text-xs">{dict.booking.forStay(result.nights)}</span>
+                                      </p>
+                                      <button
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={on}
+                                        onClick={() => setRoomId(r.id)}
+                                        className={`btn min-h-11 ${on ? "btn-gold" : "btn-outline"}`}
+                                      >
+                                        {on ? (<><Check size={15} strokeWidth={2} /> {dict.booking.selected}</>) : dict.booking.chooseThis}
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
+
+            {/* Step 3: guest details */}
             {step === 2 && (
               <section>
-                <h2 className="display text-3xl text-ivory md:text-4xl">{dict.booking.yourDetails}</h2>
-                <span className="gold-rule mb-9 mt-5" />
-
+                <h2 className="headline text-3xl text-ivory md:text-4xl">{dict.booking.yourDetails}</h2>
+                <div className="mt-8" />
                 <FormGroup title={dict.booking.identitySection}>
                   <div className="grid gap-5 sm:grid-cols-2">
                     <Field id="firstName" label={dict.booking.firstName} required={dict.booking.required} error={fieldErrors.firstName} icon={<User size={16} strokeWidth={1.25} />}>
@@ -388,23 +477,11 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                   <div role="radiogroup" aria-labelledby="arrival-label">
                     <p id="arrival-label" className="label flex items-center gap-2"><Clock size={14} strokeWidth={1.25} className="text-gold" /> {dict.booking.arrival}</p>
                     <div className="mt-1 flex flex-wrap gap-2">
-                      {[...ARRIVAL_KEYS, ""].map((k) => {
-                        const on = details.arrival === k;
-                        return (
-                          <button
-                            key={k || "unknown"}
-                            type="button"
-                            role="radio"
-                            aria-checked={on}
-                            onClick={() => set("arrival")(k)}
-                            className={`min-h-11 border px-4 text-xs tracking-[0.08em] transition-colors duration-300 ${
-                              on ? "border-gold bg-gold text-ink" : "border-gold/25 text-sand hover:border-gold/60 hover:text-ivory"
-                            }`}
-                          >
-                            {k ? dict.booking.arrivalOptions[k] : dict.booking.arrivalUnknown}
-                          </button>
-                        );
-                      })}
+                      {[...ARRIVAL_KEYS, ""].map((k) => (
+                        <button key={k || "unknown"} type="button" role="radio" aria-checked={details.arrival === k} aria-pressed={details.arrival === k} onClick={() => set("arrival")(k)} className="chip min-h-11 px-4">
+                          {k ? dict.booking.arrivalOptions[k] : dict.booking.arrivalUnknown}
+                        </button>
+                      ))}
                     </div>
                     <p className="mt-2 text-xs text-mist">{dict.booking.arrivalHint}</p>
                   </div>
@@ -423,34 +500,25 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
               </section>
             )}
 
-            {step === 3 && room && range.checkIn && range.checkOut && (
+            {/* Step 4: review */}
+            {step === 3 && room && selected && range.checkIn && range.checkOut && (
               <section>
-                <h2 className="display text-3xl text-ivory md:text-4xl">{dict.booking.review}</h2>
-                <span className="gold-rule mb-9 mt-5" />
-                <dl className="divide-y divide-gold/15 border-y border-gold/15 text-sm">
-                  <ReviewRow label={dict.booking.room} value={room.name} onEdit={() => setStep(0)} editLabel={dict.booking.edit} />
+                <h2 className="headline text-3xl text-ivory md:text-4xl">{dict.booking.review}</h2>
+                <dl className="mt-8 divide-y divide-line border-y border-line text-sm">
+                  <ReviewRow label={dict.booking.room} value={`${room.title} · n° ${room.label} · ${room.category.name}`} onEdit={() => goTo(1)} editLabel={dict.booking.edit} />
                   <ReviewRow
                     label={dict.booking.dates}
                     value={`${dict.booking.from} ${formatDate(range.checkIn, locale)} ${dict.booking.to} ${formatDate(range.checkOut, locale)} · ${dict.search.nights(nights)}`}
-                    onEdit={() => setStep(1)}
+                    onEdit={() => goTo(0)}
                     editLabel={dict.booking.edit}
                   />
-                  <ReviewRow label={dict.booking.guests} value={dict.search.guestsSummary(guests.adults, guests.children)} onEdit={() => setStep(1)} editLabel={dict.booking.edit} />
-                  <ReviewRow
-                    label={dict.booking.contact}
-                    value={[fullName, details.phone, details.email].filter(Boolean).join(" · ")}
-                    onEdit={() => setStep(2)}
-                    editLabel={dict.booking.edit}
-                  />
-                  {details.arrival && (
-                    <ReviewRow label={dict.booking.arrival} value={dict.booking.arrivalOptions[details.arrival]} onEdit={() => setStep(2)} editLabel={dict.booking.edit} />
-                  )}
-                  {details.note.trim() && (
-                    <ReviewRow label={dict.booking.requests} value={details.note.trim()} onEdit={() => setStep(2)} editLabel={dict.booking.edit} />
-                  )}
+                  <ReviewRow label={dict.booking.guests} value={dict.search.guestsSummary(guests.adults, guests.children)} onEdit={() => goTo(0)} editLabel={dict.booking.edit} />
+                  <ReviewRow label={dict.booking.contact} value={[fullName, details.phone, details.email].filter(Boolean).join(" · ")} onEdit={() => goTo(2)} editLabel={dict.booking.edit} />
+                  {details.arrival && <ReviewRow label={dict.booking.arrival} value={dict.booking.arrivalOptions[details.arrival]} onEdit={() => goTo(2)} editLabel={dict.booking.edit} />}
+                  {details.note.trim() && <ReviewRow label={dict.booking.requests} value={details.note.trim()} onEdit={() => goTo(2)} editLabel={dict.booking.edit} />}
                 </dl>
 
-                <div className="mt-10 border border-gold/15 bg-ink/30 p-6">
+                <div className="mt-8 rounded-[1.5rem] border border-line bg-coal/80 p-6">
                   <h3 className="eyebrow">{dict.booking.policies}</h3>
                   {policies.length > 0 ? (
                     <ul className="mt-5 space-y-4 text-sm">
@@ -472,7 +540,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                         setAccept(e.target.checked);
                         setFieldErrors((f) => ({ ...f, accept: undefined }));
                       }}
-                      className="mt-1 h-4 w-4 accent-[var(--color-gold)]"
+                      className="mt-1 h-4 w-4 accent-[var(--color-wine)]"
                     />
                     {dict.booking.acceptPolicies}
                   </label>
@@ -484,18 +552,15 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
           </div>
 
           {/* Navigation */}
-          <div className="mt-10 flex items-center justify-between gap-4 border-t border-gold/15 pt-8">
-            {step > 0 ? (
-              <button type="button" onClick={back} className="btn btn-ghost">{dict.booking.back}</button>
-            ) : (
-              <span />
-            )}
+          <div className="mt-10 flex items-center justify-between gap-4 border-t border-line pt-7">
+            {step > 0 ? <button type="button" onClick={back} className="btn btn-ghost">{dict.booking.back}</button> : <span />}
             {step < STEP_COUNT - 1 ? (
-              <button type="button" onClick={next} disabled={!canContinue} className="btn btn-gold min-w-44">
+              <button type="button" onClick={next} disabled={!canContinue} className="btn btn-gold min-w-44 pe-7">
                 {dict.booking.continue}
+                <ArrowBadge />
               </button>
             ) : (
-              <button type="button" onClick={submit} disabled={submitting || quote.state !== "ok"} className="btn btn-gold">
+              <button type="button" onClick={submit} disabled={submitting || !selected} className="btn btn-gold">
                 {submitting ? (<><Loader2 size={16} className="animate-spin" /> {dict.booking.submitting}</>) : dict.booking.submit}
               </button>
             )}
@@ -505,19 +570,19 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
 
       {/* Summary */}
       <aside className="lg:sticky lg:top-28 lg:self-start">
-        <div className="border border-gold/20 bg-night shadow-[0_40px_90px_-40px_rgb(0_0_0/0.8)]">
-          <div className="relative aspect-[16/10] overflow-hidden">
-            <RoomImage src={room?.photos[0]?.url} alt={room?.photos[0]?.alt ?? room?.name ?? ""} sizes="(min-width: 1024px) 35vw, 100vw" placeholderLabel={dict.rooms.photoSoon} />
-            <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_40%,rgb(31_12_21/0.95))]" />
-            <div className="absolute inset-x-0 bottom-0 p-6">
-              <p className="eyebrow">{dict.booking.yourStay}</p>
-              <p className="display mt-2 text-2xl text-ivory">{room?.name ?? "—"}</p>
+        <div className="card overflow-hidden p-2.5">
+          <div className="relative aspect-[16/11] overflow-hidden rounded-[1.35rem]">
+            <RoomImage src={room?.photos[0]?.url} alt={room?.photos[0]?.alt ?? room?.title ?? ""} sizes="(min-width: 1024px) 35vw, 100vw" placeholderLabel={dict.rooms.photoSoon} />
+            <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_35%,rgb(34_7_15/0.85))]" />
+            <div className="absolute inset-x-0 bottom-0 p-5">
+              <p className="text-[0.68rem] uppercase tracking-[0.22em] text-[#e2c68e]">{dict.booking.yourStay}</p>
+              <p className="display mt-1 text-2xl text-[#f8f2e7]">{room ? room.title : "—"}</p>
+              {room && <p className="text-xs text-[#f8f2e7]/75">{room.category.name} · n° {room.label}</p>}
             </div>
           </div>
-          <div className="p-6 md:p-7">
-            {!room && <p className="text-sm text-mist">{dict.booking.selectRoomFirst}</p>}
+          <div className="px-4 pb-4 pt-5">
             <ul className="space-y-3 text-sm">
-              {range.checkIn && (
+              {range.checkIn ? (
                 <li className="flex items-start gap-3 text-sand">
                   <CalendarDays size={16} strokeWidth={1.25} className="mt-0.5 shrink-0 text-gold" />
                   <span>
@@ -526,13 +591,14 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                     {range.checkOut && <span className="block text-xs text-mist">{dict.search.nights(nights)}</span>}
                   </span>
                 </li>
+              ) : (
+                <li className="text-sm text-mist">{dict.booking.chooseDates}</li>
               )}
-              {room && (
-                <li className="flex items-center gap-3 text-sand">
-                  <Users size={16} strokeWidth={1.25} className="shrink-0 text-gold" />
-                  {dict.search.guestsSummary(guests.adults, guests.children)}
-                </li>
-              )}
+              <li className="flex items-center gap-3 text-sand">
+                <Users size={16} strokeWidth={1.25} className="shrink-0 text-gold" />
+                {dict.search.guestsSummary(guests.adults, guests.children)}
+                {room && totalGuests > room.capacity && <span className="text-xs text-danger">{dict.rooms.tooManyGuests}</span>}
+              </li>
               {details.arrival && (
                 <li className="flex items-center gap-3 text-sand">
                   <Clock size={16} strokeWidth={1.25} className="shrink-0 text-gold" />
@@ -541,25 +607,29 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
               )}
             </ul>
 
-            {quote.state === "ok" && (
-              <div className="mt-6 border-t border-gold/15 pt-5">
-                <p className="label">{dict.booking.priceDetail}</p>
-                <ul className="max-h-48 space-y-2 overflow-auto text-sm">
-                  {quote.nightly.map((n) => (
-                    <li key={n.date} className="flex justify-between gap-4 text-sand">
-                      <span>{dict.booking.night} {formatDate(n.date, locale, "short")}</span>
-                      <span className="tabular-nums text-ivory">{money(n.price)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-5 flex items-baseline justify-between border-t border-gold/15 pt-5">
+            {selected && (
+              <div className="mt-5 border-t border-line pt-5">
+                {nightly.length > 0 && (
+                  <>
+                    <p className="label">{dict.booking.priceDetail}</p>
+                    <ul className="max-h-48 space-y-2 overflow-auto text-sm">
+                      {nightly.map((n) => (
+                        <li key={n.date} className="flex justify-between gap-4 text-sand">
+                          <span>{dict.booking.night} {formatDate(n.date, locale, "short")}</span>
+                          <span className="tabular-nums text-ivory">{money(n.price)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                <p className="mt-4 flex items-baseline justify-between border-t border-line pt-4">
                   <span className="text-xs uppercase tracking-[0.18em] text-sand">{dict.booking.total}</span>
-                  <span className="display text-3xl text-gold-light tabular-nums">{money(quote.total)}</span>
+                  <span className="display text-3xl text-wine tabular-nums">{money(selected.total_amount)}</span>
                 </p>
               </div>
             )}
 
-            <ul className="mt-6 space-y-2.5 border-t border-gold/15 pt-5 text-xs text-sand">
+            <ul className="mt-5 space-y-2.5 border-t border-line pt-5 text-xs text-sand">
               <li className="flex items-center gap-2.5"><BadgeCheck size={15} strokeWidth={1.25} className="text-gold" />{dict.booking.savedInstantly}</li>
               <li className="flex items-center gap-2.5"><Check size={15} strokeWidth={1.25} className="text-gold" />{dict.booking.confirmedByHotel}</li>
               <li className="flex items-center gap-2.5"><CreditCard size={15} strokeWidth={1.25} className="text-gold" />{dict.booking.noOnlinePayment}</li>
@@ -567,6 +637,17 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
           </div>
         </div>
       </aside>
+
+      {lightbox && (
+        <PhotoLightbox
+          photos={lightbox.room.photos}
+          index={lightbox.index}
+          onIndex={(i) => setLightbox({ room: lightbox.room, index: i })}
+          onClose={() => setLightbox(null)}
+          name={lightbox.room.title}
+          labels={{ previous: dict.rooms.previous, next: dict.rooms.next, close: dict.rooms.closeGallery }}
+        />
+      )}
     </div>
   );
 }
@@ -576,7 +657,7 @@ function FormGroup({ title, children }: { title: string; children: React.ReactNo
     <div className="mb-9">
       <p className="mb-5 flex items-center gap-4 text-[0.68rem] uppercase tracking-[0.22em] text-gold">
         {title}
-        <span className="h-px flex-1 bg-gold/15" />
+        <span className="h-px flex-1 bg-line" />
       </p>
       {children}
     </div>
@@ -584,14 +665,7 @@ function FormGroup({ title, children }: { title: string; children: React.ReactNo
 }
 
 function Field({
-  id,
-  label,
-  hint,
-  error,
-  required,
-  icon,
-  iconTop,
-  children,
+  id, label, hint, error, required, icon, iconTop, children,
 }: {
   id: string;
   label: string;
@@ -609,9 +683,7 @@ function Field({
         {required && <span className="ms-1 text-gold" aria-label={required}>*</span>}
       </label>
       <div className="relative">
-        {icon && (
-          <span className={`pointer-events-none absolute start-4 text-gold/70 ${iconTop ? "top-4" : "top-1/2 -translate-y-1/2"}`}>{icon}</span>
-        )}
+        {icon && <span className={`pointer-events-none absolute start-4 text-gold ${iconTop ? "top-4" : "top-1/2 -translate-y-1/2"}`}>{icon}</span>}
         {children}
       </div>
       {error ? <p className="mt-2 text-xs text-danger">{error}</p> : hint ? <p className="mt-2 text-xs text-mist">{hint}</p> : null}
@@ -626,7 +698,7 @@ function ReviewRow({ label, value, onEdit, editLabel }: { label: string; value: 
         <dt className="text-xs uppercase tracking-[0.18em] text-mist">{label}</dt>
         <dd className="mt-1 text-ivory">{value}</dd>
       </div>
-      <button type="button" onClick={onEdit} className="shrink-0 text-xs uppercase tracking-[0.16em] text-gold hover:text-gold-light">
+      <button type="button" onClick={onEdit} className="shrink-0 text-xs uppercase tracking-[0.16em] text-gold hover:text-wine">
         {editLabel}
       </button>
     </div>

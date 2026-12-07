@@ -13,9 +13,9 @@ export default async function LookupPage({ params }: PageProps<"/[locale]/reserv
   const dict = getDictionary(locale);
   return (
     <PageTransition>
-    <div className="mx-auto max-w-xl px-5 pb-28 pt-40 md:px-8">
+    <div className="mx-auto max-w-xl px-5 pb-28 pt-36 md:px-8 md:pt-44">
       <SectionHeading as="h1" eyebrow={dict.nav.myBooking} title={dict.confirmation.lookupTitle} intro={dict.confirmation.lookupIntro} align="start" />
-      <div className="mt-12">
+      <div className="card glass mt-12 p-7 md:p-9">
         <LookupForm locale={locale} />
       </div>
     </div>

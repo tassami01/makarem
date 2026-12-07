@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { addExpense, recordPayment, updateAdminNote, type ActionState } from "@/app/admin/actions";
+import { addExpense, modifyReservation, recordPayment, updateAdminNote, type ActionState } from "@/app/admin/actions";
 import { EXPENSE_CATEGORIES, PAYMENT_METHOD_LABEL } from "@/lib/admin/labels";
 
 function Feedback({ state }: { state: ActionState }) {
@@ -111,6 +111,64 @@ export function ExpenseForm({ today }: { today: string }) {
         {pending && <Loader2 size={14} className="animate-spin" />} Ajouter
       </button>
       <div className="sm:col-span-2 xl:col-span-6"><Feedback state={state} /></div>
+    </form>
+  );
+}
+
+type RoomChoice = { id: string; label: string; title: string; capacity: number; available: boolean };
+
+export function ModifyReservationForm({ r, rooms }: {
+  r: { id: string; room_id: string; check_in: string; check_out: string; adults: number; children: number; total_amount: number };
+  rooms: RoomChoice[];
+}) {
+  const [state, action, pending] = useActionState<ActionState, FormData>(modifyReservation, null);
+  const [pricing, setPricing] = useState<"keep" | "recalculate" | "manual">("recalculate");
+  return (
+    <form action={action} className="grid gap-4 p-5 sm:grid-cols-2">
+      <input type="hidden" name="id" value={r.id} />
+      <div className="sm:col-span-2">
+        <label className="label" htmlFor="mod-room">Chambre</label>
+        <select id="mod-room" name="roomId" defaultValue={r.room_id} className="field text-sm">
+          {rooms.map((x) => (
+            <option key={x.id} value={x.id} disabled={!x.available && x.id !== r.room_id}>
+              Ch. {x.label} · {x.title} · {x.capacity} pers.{!x.available ? " (indisponible)" : ""}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="label" htmlFor="mod-in">Arrivée</label>
+        <input id="mod-in" name="checkIn" type="date" required defaultValue={r.check_in} className="field text-sm" />
+      </div>
+      <div>
+        <label className="label" htmlFor="mod-out">Départ</label>
+        <input id="mod-out" name="checkOut" type="date" required defaultValue={r.check_out} className="field text-sm" />
+      </div>
+      <div>
+        <label className="label" htmlFor="mod-ad">Adultes</label>
+        <input id="mod-ad" name="adults" type="number" min={1} max={20} required defaultValue={r.adults} className="field text-sm" />
+      </div>
+      <div>
+        <label className="label" htmlFor="mod-ch">Enfants</label>
+        <input id="mod-ch" name="children" type="number" min={0} max={20} defaultValue={r.children} className="field text-sm" />
+      </div>
+      <fieldset className="sm:col-span-2">
+        <legend className="label">Montant</legend>
+        <div className="flex flex-wrap gap-2">
+          {([["recalculate", "Recalculer selon les tarifs"], ["keep", "Garder le montant actuel"], ["manual", "Montant manuel"]] as const).map(([v, l]) => (
+            <label key={v} className="flex cursor-pointer items-center gap-2 rounded-full border border-gold/20 px-3 py-2 text-xs text-sand has-[:checked]:border-gold has-[:checked]:bg-wine/30 has-[:checked]:text-ivory">
+              <input type="radio" name="pricing" value={v} checked={pricing === v} onChange={() => setPricing(v)} className="sr-only" /> {l}
+            </label>
+          ))}
+        </div>
+        {pricing === "manual" && (
+          <input name="total" inputMode="decimal" placeholder={String(r.total_amount)} aria-label="Nouveau montant total" className="field mt-3 max-w-48 text-sm tabular-nums" />
+        )}
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
+        <button type="submit" disabled={pending} className="btn btn-gold min-h-11 px-5">{pending && <Loader2 size={14} className="animate-spin" />} Enregistrer la modification</button>
+        <Feedback state={state} />
+      </div>
     </form>
   );
 }

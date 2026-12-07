@@ -4,7 +4,9 @@ import { connection } from "next/server";
 import { Trash2 } from "lucide-react";
 import { requireStaff } from "@/lib/admin/auth";
 import { Empty, PageHeader, Panel } from "@/components/admin/ui";
-import { AmenityForm, MotelSettingsForm, NotificationSettingsForm } from "@/components/admin/settings-forms";
+import { AmenityForm, HeroImageForm, MotelSettingsForm, NotificationSettingsForm, SiteContentForm } from "@/components/admin/settings-forms";
+import { storageUrl } from "@/lib/data/catalog";
+import { publicEnv } from "@/lib/env";
 import { deleteAmenity, setAmenityActive } from "../../settings-actions";
 import type { MotelSettings } from "@/lib/data/types";
 
@@ -30,7 +32,15 @@ async function Settings() {
     supabase.from("amenities").select("id, label, category, is_active, sort_order").order("category").order("sort_order"),
   ]);
   const s = settings.data as (MotelSettings & { policies: unknown }) | null;
-  const motel: MotelSettings | null = s ? { ...s, policies: Array.isArray(s.policies) ? s.policies : [] } : null;
+  const motel: MotelSettings | null = s
+    ? {
+        ...s,
+        policies: Array.isArray(s.policies) ? s.policies : [],
+        highlights: Array.isArray(s.highlights) ? s.highlights : [],
+        testimonials: Array.isArray(s.testimonials) ? s.testimonials : [],
+      }
+    : null;
+  const storage = { url: publicEnv.supabaseUrl, key: publicEnv.supabasePublishableKey };
   const list = (amenities.data ?? []) as { id: string; label: string; category: "room" | "service"; is_active: boolean }[];
 
   return (
@@ -39,6 +49,16 @@ async function Settings() {
         {motel ? <MotelSettingsForm settings={motel} /> : <Empty>Réglages introuvables.</Empty>}
       </Panel>
       <div className="space-y-6">
+        {motel && (
+          <>
+            <Panel title="Photo d'accueil du site">
+              <HeroImageForm current={storageUrl(motel.hero_image)} storage={storage} />
+            </Panel>
+            <Panel title="Chiffres clés & témoignages">
+              <SiteContentForm highlights={motel.highlights} testimonials={motel.testimonials} />
+            </Panel>
+          </>
+        )}
         <Panel title="Équipements & services">
           {list.length === 0 ? (
             <Empty>Aucun équipement. Ajoutez seulement ce que le motel propose réellement.</Empty>

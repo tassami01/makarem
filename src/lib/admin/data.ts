@@ -6,10 +6,19 @@ import { publicEnv } from "@/lib/env";
 export type AdminRoom = {
   id: string;
   label: string;
+  title: string;
   floor: string | null;
   is_active: boolean;
-  room_type: { id: string; name: string; capacity_adults: number; capacity_children: number } | null;
+  under_maintenance: boolean;
+  capacity: number | null;
+  base_price: number | null;
+  room_type: { id: string; name: string; capacity_adults: number; capacity_children: number; base_price: number | null } | null;
 };
+
+/** Total guests a room can host (its own capacity, else its category's). */
+export function roomCapacity(r: Pick<AdminRoom, "capacity" | "room_type">) {
+  return r.capacity ?? (r.room_type ? r.room_type.capacity_adults + r.room_type.capacity_children : 1);
+}
 
 export type AdminReservation = {
   id: string;
@@ -30,7 +39,7 @@ export type AdminReservation = {
   source: string;
   created_at: string;
   room_id: string;
-  room: { id: string; label: string } | null;
+  room: { id: string; label: string; title?: string } | null;
   room_type: { id: string; name: string } | null;
 };
 
@@ -58,7 +67,7 @@ export type RoomBlock = { id: string; room_id: string; start_date: string; end_d
 
 const RES_SELECT = `id, reference, status, guest_name, guest_phone, guest_email, check_in, check_out, nights,
   adults, children, total_amount, currency, customer_note, admin_note, source, created_at, room_id,
-  room:rooms (id, label), room_type:room_types (id, name)`;
+  room:rooms (id, label, title), room_type:room_types (id, name)`;
 
 function num<T extends { total_amount: unknown }>(r: T): T {
   return { ...r, total_amount: Number(r.total_amount) };
@@ -69,10 +78,16 @@ const ACTIVE: ReservationStatus[] = ["pending", "confirmed", "checked_in"];
 export async function getRooms(db: SupabaseClient): Promise<AdminRoom[]> {
   const { data, error } = await db
     .from("rooms")
-    .select("id, label, floor, is_active, room_type:room_types (id, name, capacity_adults, capacity_children)")
+    .select("id, label, title, floor, is_active, under_maintenance, capacity, base_price, room_type:room_types (id, name, capacity_adults, capacity_children, base_price)")
     .order("label");
   if (error) throw error;
-  return (data ?? []) as unknown as AdminRoom[];
+  return ((data ?? []) as unknown as AdminRoom[])
+    .map((r) => ({
+      ...r,
+      base_price: r.base_price === null ? null : Number(r.base_price),
+      room_type: r.room_type ? { ...r.room_type, base_price: r.room_type.base_price === null ? null : Number(r.room_type.base_price) } : null,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label, "fr", { numeric: true }));
 }
 
 /** Everything the reception screen needs for one day. */
@@ -211,11 +226,15 @@ export async function getFinance(db: SupabaseClient, from: string, to: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Rooms & catalogue management
+// Room management
 // ---------------------------------------------------------------------------
-export type AdminPhoto = { id: string; url: string; alt: string | null; sort_order: number; uploaded: boolean };
+export type AdminPhoto = { id: string; url: string; storage_path: string; alt: string | null; sort_order: number };
 
-export type AdminRoomType = {
+export function photoPublicUrl(path: string) {
+  return `${publicEnv.supabaseUrl}/storage/v1/object/public/room-photos/${path}`;
+}
+
+export type Category = {
   id: string;
   slug: string;
   name: string;
@@ -223,12 +242,9 @@ export type AdminRoomType = {
   description: string | null;
   capacity_adults: number;
   capacity_children: number;
-  beds: string | null;
-  size_m2: number | null;
   base_price: number | null;
   is_active: boolean;
   sort_order: number;
-  photos: AdminPhoto[];
   rooms: { id: string; is_active: boolean }[];
 };
 
@@ -243,74 +259,133 @@ export type RateRule = {
   is_active: boolean;
 };
 
-export type AdminRoomRow = {
+export type RoomStatus = "available" | "occupied" | "maintenance" | "inactive";
+
+export type ManagedRoom = {
   id: string;
+  slug: string;
   label: string;
+  title: string;
+  short_description: string | null;
+  description: string | null;
   floor: string | null;
-  is_active: boolean;
   notes: string | null;
+  capacity: number | null;
+  base_price: number | null;
+  size_m2: number | null;
+  beds: string | null;
+  is_active: boolean;
+  under_maintenance: boolean;
+  sort_order: number;
   room_type_id: string;
-  room_type: { id: string; name: string } | null;
+  room_type: { id: string; name: string; capacity_adults: number; capacity_children: number; base_price: number | null; is_active: boolean } | null;
+  photos: AdminPhoto[];
 };
 
-function adminPhotoUrl(p: { storage_path: string | null; external_url: string | null }) {
-  if (p.storage_path) return `${publicEnv.supabaseUrl}/storage/v1/object/public/room-photos/${p.storage_path}`;
-  return p.external_url ?? "";
-}
+const ROOM_SELECT = `id, slug, label, title, short_description, description, floor, notes, capacity, base_price, size_m2, beds,
+  is_active, under_maintenance, sort_order, room_type_id,
+  room_type:room_types (id, name, capacity_adults, capacity_children, base_price, is_active),
+  room_photos (id, storage_path, alt, sort_order, created_at)`;
 
-const TYPE_SELECT = `id, slug, name, short_description, description, capacity_adults, capacity_children, beds,
-  size_m2, base_price, is_active, sort_order,
-  room_type_photos (id, storage_path, external_url, alt, sort_order, created_at),
-  rooms (id, is_active)`;
-
-type TypeRow = Omit<AdminRoomType, "photos"> & {
-  room_type_photos: { id: string; storage_path: string | null; external_url: string | null; alt: string | null; sort_order: number; created_at: string }[];
+type RoomRow = Omit<ManagedRoom, "photos"> & {
+  room_photos: { id: string; storage_path: string; alt: string | null; sort_order: number; created_at: string }[];
 };
 
-function mapType(row: TypeRow): AdminRoomType {
-  const { room_type_photos, ...rest } = row;
+const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+function mapRoom(row: RoomRow): ManagedRoom {
+  const { room_photos, ...rest } = row;
   return {
     ...rest,
-    size_m2: rest.size_m2 === null ? null : Number(rest.size_m2),
-    base_price: rest.base_price === null ? null : Number(rest.base_price),
-    rooms: rest.rooms ?? [],
-    photos: [...(room_type_photos ?? [])]
+    base_price: n(rest.base_price),
+    size_m2: n(rest.size_m2),
+    room_type: rest.room_type ? { ...rest.room_type, base_price: n(rest.room_type.base_price) } : null,
+    photos: [...(room_photos ?? [])]
       .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at))
-      .map((p) => ({ id: p.id, url: adminPhotoUrl(p), alt: p.alt, sort_order: p.sort_order, uploaded: !!p.storage_path })),
+      .map((p) => ({ id: p.id, storage_path: p.storage_path, url: photoPublicUrl(p.storage_path), alt: p.alt, sort_order: p.sort_order })),
   };
 }
 
-export async function getRoomTypesAdmin(db: SupabaseClient): Promise<AdminRoomType[]> {
-  const { data, error } = await db.from("room_types").select(TYPE_SELECT).order("sort_order").order("name");
-  if (error) throw error;
-  return (data as unknown as TypeRow[]).map(mapType);
+export function effectivePrice(r: Pick<ManagedRoom, "base_price" | "room_type">) {
+  return r.base_price ?? r.room_type?.base_price ?? null;
 }
 
-export async function getRoomTypeAdmin(db: SupabaseClient, id: string) {
-  const [type, rules, amenities, linked] = await Promise.all([
-    db.from("room_types").select(TYPE_SELECT).eq("id", id).maybeSingle(),
-    db.from("rate_rules").select("id, name, start_date, end_date, weekdays, price, priority, is_active")
-      .eq("room_type_id", id).order("start_date", { ascending: false }),
-    db.from("amenities").select("id, label, category, is_active").order("category").order("sort_order"),
-    db.from("room_type_amenities").select("amenity_id").eq("room_type_id", id),
+export function managedCapacity(r: Pick<ManagedRoom, "capacity" | "room_type">) {
+  return r.capacity ?? (r.room_type ? r.room_type.capacity_adults + r.room_type.capacity_children : 1);
+}
+
+/** All rooms with their live status (occupancy comes from reservations, never typed by hand). */
+export async function getManagedRooms(db: SupabaseClient, today: string) {
+  const [rooms, occupied] = await Promise.all([
+    db.from("rooms").select(ROOM_SELECT),
+    db.from("reservations").select("room_id, guest_name, check_out, status")
+      .lte("check_in", today).gt("check_out", today).in("status", ["confirmed", "checked_in"]),
   ]);
-  if (type.error) throw type.error;
-  if (!type.data) return null;
+  if (rooms.error) throw rooms.error;
+  if (occupied.error) throw occupied.error;
+  const occ = new Map((occupied.data ?? []).map((o) => [o.room_id as string, o as { guest_name: string; check_out: string; status: string }]));
+  return ((rooms.data ?? []) as unknown as RoomRow[])
+    .map(mapRoom)
+    .sort((a, b) => a.label.localeCompare(b.label, "fr", { numeric: true }))
+    .map((r) => {
+      const o = occ.get(r.id);
+      const status: RoomStatus = !r.is_active ? "inactive" : r.under_maintenance ? "maintenance" : o ? "occupied" : "available";
+      return { ...r, status, occupant: o ?? null };
+    });
+}
+
+export async function getManagedRoom(db: SupabaseClient, id: string, today: string) {
+  const [room, rules, amenities, linked, upcoming, blocks] = await Promise.all([
+    db.from("rooms").select(ROOM_SELECT).eq("id", id).maybeSingle(),
+    db.from("rate_rules").select("id, name, start_date, end_date, weekdays, price, priority, is_active")
+      .eq("room_id", id).order("start_date", { ascending: false }),
+    db.from("amenities").select("id, label, category, is_active").order("category").order("sort_order"),
+    db.from("room_amenities").select("amenity_id").eq("room_id", id),
+    db.from("reservations").select("id, reference, guest_name, check_in, check_out, status")
+      .eq("room_id", id).gte("check_out", today).in("status", ["pending", "confirmed", "checked_in"]).order("check_in").limit(20),
+    db.from("room_blocks").select("id, room_id, start_date, end_date, reason").eq("room_id", id).gt("end_date", today).order("start_date"),
+  ]);
+  if (room.error) throw room.error;
+  if (!room.data) return null;
+  const r = mapRoom(room.data as unknown as RoomRow);
+  const occupiedNow = (upcoming.data ?? []).find((x) => x.check_in <= today && x.check_out > today && x.status !== "pending");
+  const status: RoomStatus = !r.is_active ? "inactive" : r.under_maintenance ? "maintenance" : occupiedNow ? "occupied" : "available";
   return {
-    type: mapType(type.data as unknown as TypeRow),
-    rules: ((rules.data ?? []) as RateRule[]).map((r) => ({ ...r, price: Number(r.price) })),
+    room: r,
+    status,
+    rules: ((rules.data ?? []) as RateRule[]).map((x) => ({ ...x, price: Number(x.price) })),
     amenities: (amenities.data ?? []) as { id: string; label: string; category: string; is_active: boolean }[],
     selectedAmenities: new Set((linked.data ?? []).map((l) => l.amenity_id as string)),
+    upcoming: (upcoming.data ?? []) as { id: string; reference: string; guest_name: string; check_in: string; check_out: string; status: ReservationStatus }[],
+    blocks: (blocks.data ?? []) as RoomBlock[],
   };
 }
 
-export async function getAllRooms(db: SupabaseClient): Promise<AdminRoomRow[]> {
-  const { data, error } = await db
-    .from("rooms")
-    .select("id, label, floor, is_active, notes, room_type_id, room_type:room_types (id, name)")
-    .order("label");
+const CATEGORY_SELECT = `id, slug, name, short_description, description, capacity_adults, capacity_children,
+  base_price, is_active, sort_order, rooms (id, is_active)`;
+
+function mapCategory(c: Category): Category {
+  return { ...c, base_price: n(c.base_price), rooms: c.rooms ?? [] };
+}
+
+export async function getCategories(db: SupabaseClient): Promise<Category[]> {
+  const { data, error } = await db.from("room_types").select(CATEGORY_SELECT).order("sort_order").order("name");
   if (error) throw error;
-  return ((data ?? []) as unknown as AdminRoomRow[]).sort((a, b) => a.label.localeCompare(b.label, "fr", { numeric: true }));
+  return ((data ?? []) as unknown as Category[]).map(mapCategory);
+}
+
+export async function getCategory(db: SupabaseClient, id: string) {
+  const [cat, rules] = await Promise.all([
+    db.from("room_types").select(CATEGORY_SELECT).eq("id", id).maybeSingle(),
+    db.from("rate_rules").select("id, name, start_date, end_date, weekdays, price, priority, is_active")
+      .eq("room_type_id", id).order("start_date", { ascending: false }),
+  ]);
+  if (cat.error) throw cat.error;
+  if (!cat.data) return null;
+  return {
+    category: mapCategory(cat.data as unknown as Category),
+    rules: ((rules.data ?? []) as RateRule[]).map((x) => ({ ...x, price: Number(x.price) })),
+  };
 }
 
 export async function getUpcomingBlocks(db: SupabaseClient, today: string) {

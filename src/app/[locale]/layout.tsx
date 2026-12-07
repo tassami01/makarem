@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { displayFont as display, sansFont as sans } from "../fonts";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
@@ -23,15 +23,17 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
   };
 }
 
+export const viewport: Viewport = { themeColor: "#f8f2e7" };
+
 export default async function LocaleLayout({ children, params }: LayoutProps<"/[locale]">) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const dict = getDictionary(locale);
 
   return (
-    <html lang={locale} dir={localeDirection[locale]} className={`${display.variable} ${sans.variable}`}>
-      <body className="grain min-h-dvh text-ivory">
-        <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:bg-gold focus:px-4 focus:py-2 focus:text-ink">
+    <html lang={locale} dir={localeDirection[locale]} className={`site ${display.variable} ${sans.variable}`}>
+      <body className="min-h-dvh text-ivory">
+        <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-wine focus:px-4 focus:py-2 focus:text-cream">
           Aller au contenu
         </a>
         <ViewTransition name="site-header">

@@ -79,5 +79,8 @@ export const ADMIN_ERRORS: Record<string, string> = {
   MKR_PRICE_NOT_SET: "Aucun tarif défini pour ces dates : indiquez un montant total.",
   MKR_UNAVAILABLE: "Chambre déjà occupée ou bloquée sur ces dates.",
   MKR_BLOCK_CONFLICT: "Une réservation existe déjà sur cette période.",
+  MKR_MAINTENANCE: "Cette chambre est en maintenance ou désactivée.",
+  MKR_ROOM_HAS_RESERVATIONS: "Cette chambre a des réservations : désactivez-la plutôt que de la supprimer.",
+  MKR_ROOM_TYPE_UNAVAILABLE: "Cette chambre n’est pas réservable.",
   generic: "Une erreur est survenue. Réessayez.",
 };

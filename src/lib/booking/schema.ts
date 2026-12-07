@@ -9,13 +9,13 @@ export const availabilityQuery = z
     checkOut: isoDate,
     adults: z.coerce.number().int().min(1).max(20).default(1),
     children: z.coerce.number().int().min(0).max(20).default(0),
-    roomTypeId: z.uuid().optional(),
+    roomId: z.uuid().optional(),
   })
   .refine((v) => v.checkOut > v.checkIn, { message: "invalid_dates", path: ["checkOut"] });
 
 export const reservationInput = z
   .object({
-    roomTypeId: z.uuid(),
+    roomId: z.uuid(),
     checkIn: isoDate,
     checkOut: isoDate,
     adults: z.coerce.number().int().min(1).max(20),
