@@ -92,7 +92,8 @@ export interface PublicCategory {
 export interface RoomSearchResult {
   room_id: string;
   nights: number;
-  total_amount: number;
+  /** null: no published price, the hotel gives it when confirming. */
+  total_amount: number | null;
 }
 
 export interface PublicReservation {
@@ -106,7 +107,7 @@ export interface PublicReservation {
   guest_name: string;
   guest_phone: string;
   guest_email: string | null;
-  total_amount: number;
+  total_amount: number | null;
   currency: string;
   nightly_prices: { date: string; price: number }[];
   customer_note: string | null;

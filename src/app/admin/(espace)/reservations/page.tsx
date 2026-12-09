@@ -105,7 +105,7 @@ async function List({ searchParams }: { searchParams: SP }) {
               </thead>
               <tbody className="divide-y divide-gold/10">
                 {rows.map((r) => {
-                  const due = r.total_amount - (paid.get(r.id) ?? 0);
+                  const due = (r.total_amount ?? 0) - (paid.get(r.id) ?? 0);
                   const counts = ["confirmed", "checked_in", "checked_out"].includes(r.status);
                   return (
                     <tr key={r.id} className="hover:bg-ivory/5">
@@ -120,7 +120,7 @@ async function List({ searchParams }: { searchParams: SP }) {
                       <td className="px-5 py-3"><span className="font-display text-lg">{r.room?.label}</span> <span className="text-xs text-mist">{r.room_type?.name}</span></td>
                       <td className="px-5 py-3 text-sand">{formatDate(r.check_in, "fr", "short")} → {formatDate(r.check_out, "fr", "short")}<p className="text-xs text-mist">{r.nights} nuit(s) · {r.adults + r.children} pers.</p></td>
                       <td className="px-5 py-3"><StatusChip status={r.status as ReservationStatus} /></td>
-                      <td className="px-5 py-3 text-end tabular-nums">{formatMoney(r.total_amount, settings.currency)}</td>
+                      <td className="px-5 py-3 text-end tabular-nums">{formatMoney(r.total_amount, settings.currency) ?? <span className="text-warning">À définir</span>}</td>
                       <td className={`px-5 py-3 text-end tabular-nums ${!counts ? "text-mist" : due > 0 ? "text-warning" : "text-success"}`}>
                         {!counts ? "—" : due > 0 ? formatMoney(due, settings.currency) : "Réglé"}
                       </td>

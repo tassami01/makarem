@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle, BadgeCheck, BedDouble, CalendarDays, Check, Clock, CreditCard, Expand, Loader2, Lock, Mail,
-  Maximize2, MessageSquare, Phone, User, Users,
+  IdCard, Maximize2, MessageSquare, Phone, User, Users,
 } from "lucide-react";
 import { addDays, formatDate, formatMoney, motelToday, nightsBetween } from "@/lib/booking/format";
 import { normalizePhone } from "@/lib/booking/phone";
@@ -36,8 +36,8 @@ type Search =
   | { state: "error"; code: string };
 
 type Nightly = { date: string; price: number | null }[];
-type Details = { firstName: string; lastName: string; phone: string; email: string; note: string; arrival: string };
-type FieldKey = keyof Details | "fullName" | "accept";
+type Details = { firstName: string; lastName: string; idNumber: string; phone: string; email: string; note: string; arrival: string };
+type FieldKey = keyof Details | "fullName" | "accept" | "adults";
 const ARRIVAL_KEYS = ["before_14", "14_18", "18_22", "after_22"] as const;
 const STEP_COUNT = 4;
 
@@ -52,7 +52,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
   const [step, setStep] = useState(startsWithDates ? 1 : 0);
   const [range, setRange] = useState<DateRange>({ checkIn: initial.checkIn ?? null, checkOut: initial.checkOut ?? null });
   const [guests, setGuests] = useState({
-    adults: Math.min(initial.adults ?? 2, preselected?.capacity ?? 20),
+    adults: Math.min(initial.adults ?? 1, preselected?.capacity ?? 20),
     children: initial.children ?? 0,
   });
   const [blocked, setBlocked] = useState<Set<string>>(new Set());
@@ -61,7 +61,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
   const [nightly, setNightly] = useState<Nightly>([]);
   const [category, setCategory] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ room: Room; index: number } | null>(null);
-  const [details, setDetails] = useState<Details>({ firstName: "", lastName: "", phone: "", email: "", note: "", arrival: "" });
+  const [details, setDetails] = useState<Details>({ firstName: "", lastName: "", idNumber: "", phone: "", email: "", note: "", arrival: "" });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({});
   const [accept, setAccept] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -71,10 +71,10 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
   const room = roomId ? byId.get(roomId) : undefined;
   const results = search.state === "ok" ? search.results : [];
   const selected = results.find((r) => r.room_id === roomId);
-  const fullName = `${details.firstName.trim()} ${details.lastName.trim()}`.trim();
   const nights = range.checkIn && range.checkOut ? nightsBetween(range.checkIn, range.checkOut) : 0;
   const totalGuests = guests.adults + guests.children;
-  const maxCapacity = preselected?.capacity ?? Math.max(1, ...rooms.map((r) => r.capacity));
+  const roomCapacity = room?.capacity ?? 20;
+  const idNormalized = details.idNumber.replace(/[\s.-]/g, "").toUpperCase();
   const money = useCallback((n: number | null | undefined) => formatMoney(n, currency, locale) ?? "—", [currency, locale]);
 
   // "Today" is read in the browser, at the motel's timezone.
@@ -103,8 +103,8 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
       const q = new URLSearchParams({
         checkIn: range.checkIn,
         checkOut: range.checkOut,
-        adults: String(guests.adults),
-        children: String(guests.children),
+        adults: "1",
+        children: "0",
       });
       try {
         const res = await fetch(`/api/availability?${q}`, { signal });
@@ -124,7 +124,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
         if ((e as Error).name !== "AbortError") setSearch({ state: "error", code: "generic" });
       }
     },
-    [range.checkIn, range.checkOut, guests.adults, guests.children, byId, preselected, dict.booking.preselectedGone],
+    [range.checkIn, range.checkOut, byId, preselected, dict.booking.preselectedGone],
   );
 
   useEffect(() => {
@@ -142,8 +142,8 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
     const q = new URLSearchParams({
       checkIn: range.checkIn,
       checkOut: range.checkOut,
-      adults: String(guests.adults),
-      children: String(guests.children),
+      adults: "1",
+      children: "0",
       roomId: selected.room_id,
     });
     fetch(`/api/availability?${q}`, { signal: ctrl.signal })
@@ -151,13 +151,16 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
       .then((d: { nightly?: Nightly }) => setNightly(d.nightly ?? []))
       .catch(() => {});
     return () => ctrl.abort();
-  }, [selected, range.checkIn, range.checkOut, guests.adults, guests.children]);
+  }, [selected, range.checkIn, range.checkOut]);
 
   function validateDetails(): boolean {
     const errs: typeof fieldErrors = {};
     if (!details.firstName.trim()) errs.firstName = dict.errors.first_name_required;
     if (!details.lastName.trim()) errs.lastName = dict.errors.last_name_required;
-    if (fullName.length > 0 && fullName.length < 2) errs.lastName = dict.errors.name_too_short;
+    if (details.firstName.trim() && details.firstName.trim().length < 2) errs.firstName = dict.errors.first_name_too_short;
+    if (details.lastName.trim() && details.lastName.trim().length < 2) errs.lastName = dict.errors.last_name_too_short;
+    if (!/^[A-Z0-9]{6,20}$/.test(idNormalized)) errs.idNumber = details.idNumber.trim() ? dict.errors.invalid_id_number : dict.errors.id_number_required;
+    if (totalGuests > roomCapacity) errs.adults = dict.errors.MKR_TOO_MANY_GUESTS;
     if (!normalizePhone(details.phone)) errs.phone = dict.errors.invalid_phone;
     if (details.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(details.email.trim())) errs.email = dict.errors.invalid_email;
     setFieldErrors(errs);
@@ -187,12 +190,14 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
           checkOut: range.checkOut,
           adults: guests.adults,
           children: guests.children,
-          fullName,
+          lastName: details.lastName.trim(),
+          firstName: details.firstName.trim(),
+          idNumber: idNormalized,
           phone: details.phone,
           email: details.email || undefined,
           note: details.note || undefined,
           arrivalWindow: details.arrival || undefined,
-          expectedTotal: selected.total_amount,
+          expectedTotal: selected.total_amount ?? undefined,
           acceptPolicies: true,
         }),
       });
@@ -311,21 +316,11 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                     <div className="h-80" />
                   )}
                 </div>
-                <div className="mt-4 rounded-[1.5rem] border border-line bg-coal/80 px-5 py-2 md:px-7">
-                  <GuestPicker
-                    adults={guests.adults}
-                    kids={guests.children}
-                    onChange={setGuests}
-                    labels={dict.search}
-                    maxAdults={Math.max(1, maxCapacity - guests.children)}
-                    maxChildren={Math.max(0, maxCapacity - guests.adults)}
-                  />
-                </div>
                 <p className="mt-4 min-h-6 text-sm text-sand" aria-live="polite">
                   {range.checkIn && !range.checkOut
                     ? dict.calendar.selectCheckOut
                     : range.checkIn && range.checkOut
-                      ? `${formatDate(range.checkIn, locale, "short")} → ${formatDate(range.checkOut, locale, "short")} · ${dict.search.nights(nights)} · ${dict.search.guestsSummary(guests.adults, guests.children)}`
+                      ? `${formatDate(range.checkIn, locale, "short")} → ${formatDate(range.checkOut, locale, "short")} · ${dict.search.nights(nights)}`
                       : null}
                 </p>
               </section>
@@ -339,7 +334,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                     <h2 className="headline text-3xl text-ivory md:text-4xl">{dict.booking.chooseRoom}</h2>
                     {range.checkIn && range.checkOut && (
                       <p className="mt-3 text-sm text-sand">
-                        {formatDate(range.checkIn, locale, "short")} → {formatDate(range.checkOut, locale, "short")} · {dict.search.nights(nights)} · {dict.search.guestsSummary(guests.adults, guests.children)}
+                        {formatDate(range.checkIn, locale, "short")} → {formatDate(range.checkOut, locale, "short")} · {dict.search.nights(nights)}
                       </p>
                     )}
                   </div>
@@ -420,14 +415,26 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                                     )}
                                     <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
                                       <p className="text-sand">
-                                        <span className="display text-3xl text-wine tabular-nums">{money(result.total_amount)}</span>{" "}
-                                        <span className="text-xs">{dict.booking.forStay(result.nights)}</span>
+                                        {result.total_amount === null ? (
+                                          <span className="text-sm text-ivory">{dict.booking.priceByHotelShort}</span>
+                                        ) : (
+                                          <>
+                                            <span className="display text-3xl text-wine tabular-nums">{money(result.total_amount)}</span>{" "}
+                                            <span className="text-xs">{dict.booking.forStay(result.nights)}</span>
+                                          </>
+                                        )}
                                       </p>
                                       <button
                                         type="button"
                                         role="radio"
                                         aria-checked={on}
-                                        onClick={() => setRoomId(r.id)}
+                                        onClick={() => {
+                                        setRoomId(r.id);
+                                        setGuests((g) => ({
+                                          adults: Math.min(g.adults, r.capacity),
+                                          children: Math.max(0, Math.min(g.children, r.capacity - Math.min(g.adults, r.capacity))),
+                                        }));
+                                      }}
                                         className={`btn min-h-11 ${on ? "btn-gold" : "btn-outline"}`}
                                       >
                                         {on ? (<><Check size={15} strokeWidth={2} /> {dict.booking.selected}</>) : dict.booking.chooseThis}
@@ -459,7 +466,31 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                     <Field id="lastName" label={dict.booking.lastName} required={dict.booking.required} error={fieldErrors.lastName ?? fieldErrors.fullName} icon={<User size={16} strokeWidth={1.25} />}>
                       <input id="lastName" className="field ps-11" autoComplete="family-name" value={details.lastName} aria-invalid={Boolean(fieldErrors.lastName ?? fieldErrors.fullName)} onChange={(e) => set("lastName")(e.target.value)} />
                     </Field>
+                    <div className="sm:col-span-2">
+                      <Field id="idNumber" label={dict.booking.idNumber} required={dict.booking.required} hint={dict.booking.idNumberHint} error={fieldErrors.idNumber} icon={<IdCard size={16} strokeWidth={1.25} />}>
+                        <input id="idNumber" className="field ps-11 uppercase" autoComplete="off" dir="ltr" inputMode="text" maxLength={30} value={details.idNumber} aria-invalid={Boolean(fieldErrors.idNumber)} onChange={(e) => set("idNumber")(e.target.value)} />
+                      </Field>
+                    </div>
                   </div>
+                </FormGroup>
+
+                <FormGroup title={dict.booking.guestsSection}>
+                  <div className="rounded-[1.5rem] border border-line bg-coal/80 px-5 py-2 md:px-7">
+                    <GuestPicker
+                      adults={guests.adults}
+                      kids={guests.children}
+                      onChange={(g) => {
+                        setGuests(g);
+                        setFieldErrors((f) => ({ ...f, adults: undefined }));
+                      }}
+                      labels={dict.search}
+                      maxAdults={Math.max(1, roomCapacity - guests.children)}
+                      maxChildren={Math.max(0, roomCapacity - guests.adults)}
+                    />
+                  </div>
+                  <p className={`mt-2 text-xs ${fieldErrors.adults ? "text-danger" : "text-mist"}`}>
+                    {fieldErrors.adults ?? (room ? dict.booking.capacityHint(room.capacity) : null)}
+                  </p>
                 </FormGroup>
 
                 <FormGroup title={dict.booking.contactSection}>
@@ -512,8 +543,9 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                     onEdit={() => goTo(0)}
                     editLabel={dict.booking.edit}
                   />
-                  <ReviewRow label={dict.booking.guests} value={dict.search.guestsSummary(guests.adults, guests.children)} onEdit={() => goTo(0)} editLabel={dict.booking.edit} />
-                  <ReviewRow label={dict.booking.contact} value={[fullName, details.phone, details.email].filter(Boolean).join(" · ")} onEdit={() => goTo(2)} editLabel={dict.booking.edit} />
+                  <ReviewRow label={dict.booking.guests} value={dict.search.guestsSummary(guests.adults, guests.children)} onEdit={() => goTo(2)} editLabel={dict.booking.edit} />
+                  <ReviewRow label={dict.booking.idNumber} value={idNormalized} onEdit={() => goTo(2)} editLabel={dict.booking.edit} />
+                  <ReviewRow label={dict.booking.contact} value={[`${details.lastName.trim()} ${details.firstName.trim()}`, details.phone, details.email].filter(Boolean).join(" · ")} onEdit={() => goTo(2)} editLabel={dict.booking.edit} />
                   {details.arrival && <ReviewRow label={dict.booking.arrival} value={dict.booking.arrivalOptions[details.arrival]} onEdit={() => goTo(2)} editLabel={dict.booking.edit} />}
                   {details.note.trim() && <ReviewRow label={dict.booking.requests} value={details.note.trim()} onEdit={() => goTo(2)} editLabel={dict.booking.edit} />}
                 </dl>
@@ -609,7 +641,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
 
             {selected && (
               <div className="mt-5 border-t border-line pt-5">
-                {nightly.length > 0 && (
+                {selected.total_amount !== null && nightly.length > 0 && nightly.every((n) => n.price !== null) && (
                   <>
                     <p className="label">{dict.booking.priceDetail}</p>
                     <ul className="max-h-48 space-y-2 overflow-auto text-sm">
@@ -624,7 +656,11 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                 )}
                 <p className="mt-4 flex items-baseline justify-between border-t border-line pt-4">
                   <span className="text-xs uppercase tracking-[0.18em] text-sand">{dict.booking.total}</span>
-                  <span className="display text-3xl text-wine tabular-nums">{money(selected.total_amount)}</span>
+                  {selected.total_amount === null ? (
+                    <span className="text-end text-sm text-ivory">{dict.booking.priceByHotel}</span>
+                  ) : (
+                    <span className="display text-3xl text-wine tabular-nums">{money(selected.total_amount)}</span>
+                  )}
                 </p>
               </div>
             )}

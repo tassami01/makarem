@@ -118,7 +118,7 @@ export function ExpenseForm({ today }: { today: string }) {
 type RoomChoice = { id: string; label: string; title: string; capacity: number; available: boolean };
 
 export function ModifyReservationForm({ r, rooms }: {
-  r: { id: string; room_id: string; check_in: string; check_out: string; adults: number; children: number; total_amount: number };
+  r: { id: string; room_id: string; check_in: string; check_out: string; adults: number; children: number; total_amount: number | null };
   rooms: RoomChoice[];
 }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(modifyReservation, null);
@@ -162,7 +162,7 @@ export function ModifyReservationForm({ r, rooms }: {
           ))}
         </div>
         {pricing === "manual" && (
-          <input name="total" inputMode="decimal" placeholder={String(r.total_amount)} aria-label="Nouveau montant total" className="field mt-3 max-w-48 text-sm tabular-nums" />
+          <input name="total" inputMode="decimal" placeholder={r.total_amount === null ? "Montant convenu" : String(r.total_amount)} aria-label="Nouveau montant total" className="field mt-3 max-w-48 text-sm tabular-nums" />
         )}
       </fieldset>
       <div className="flex flex-wrap items-center gap-4 sm:col-span-2">

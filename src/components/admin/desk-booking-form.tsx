@@ -102,9 +102,9 @@ export function DeskBookingForm({ rooms, today, initialRoom, initialCheckIn }: {
         <fieldset className="velvet border border-gold/20 p-6">
           <legend className="px-2 text-[0.68rem] uppercase tracking-[0.2em] text-gold">Montant</legend>
           <label className="label" htmlFor="total">Montant total du séjour (DA)</label>
-          <input id="total" name="total" inputMode="decimal" placeholder={room?.basePrice ? "Tarif automatique" : "Obligatoire si aucun tarif"} className="field text-sm tabular-nums" />
+          <input id="total" name="total" inputMode="decimal" placeholder={room?.basePrice ? "Tarif automatique" : "Facultatif"} className="field text-sm tabular-nums" />
           <p className="mt-2 text-xs text-mist">
-            Laissez vide pour appliquer automatiquement les tarifs de la chambre. Saisissez un montant pour un prix négocié.
+            Laissez vide pour appliquer le tarif de la chambre (ou « à définir » si elle n’en a pas). Saisissez un montant pour un prix convenu.
           </p>
           {state?.error && <p role="alert" className="mt-5 border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-ivory">{state.error}</p>}
           <button type="submit" disabled={pending} className="btn btn-gold mt-6 w-full">

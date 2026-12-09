@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { ArrowLeft, Mail, Phone, Trash2 } from "lucide-react";
+import { ArrowLeft, IdCard, Mail, Phone, Trash2 } from "lucide-react";
 import { requireStaff } from "@/lib/admin/auth";
 import { getReservationDetail, getRooms, roomCapacity } from "@/lib/admin/data";
 import { NEXT_ACTIONS, PAYMENT_METHOD_LABEL, SOURCE_LABEL, STATUS_LABEL } from "@/lib/admin/labels";
@@ -65,7 +65,7 @@ async function Detail({ params }: { params: PageProps<"/admin/reservations/[id]"
       .filter((x) => (x.is_active && !x.under_maintenance) || x.id === r.room_id)
       .map((x) => ({ id: x.id, label: x.label, title: x.title, capacity: roomCapacity(x), available: !taken.has(x.id) }));
   }
-  const money = (n: number) => formatMoney(n, settings.currency) ?? "—";
+  const money = (n: number | null) => formatMoney(n, settings.currency) ?? "À définir";
   const today = motelToday();
   const wa = whatsappLink(r.guest_phone, `Bonjour ${r.guest_name}, ici le motel ${settings.name}. Votre réservation ${r.reference}`);
   const actions = NEXT_ACTIONS[r.status as ReservationStatus];
@@ -167,6 +167,7 @@ async function Detail({ params }: { params: PageProps<"/admin/reservations/[id]"
             <div className="space-y-3 px-5 py-5 text-sm">
               <p className="text-lg text-ivory">{r.guest_name}</p>
               <a href={`tel:${r.guest_phone}`} className="flex items-center gap-2 text-sand hover:text-ivory" dir="ltr"><Phone size={14} className="text-gold" /> {r.guest_phone}</a>
+              {r.guest_id_number && <p className="flex items-center gap-2 text-sand" dir="ltr"><IdCard size={14} className="text-gold" /> CNI {r.guest_id_number}</p>}
               {r.guest_email && <a href={`mailto:${r.guest_email}`} className="flex items-center gap-2 text-sand hover:text-ivory"><Mail size={14} className="text-gold" /> {r.guest_email}</a>}
               {wa && (
                 <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-outline mt-2 min-h-10 px-4 text-[0.62rem]">

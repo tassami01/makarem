@@ -20,7 +20,12 @@ export const reservationInput = z
     checkOut: isoDate,
     adults: z.coerce.number().int().min(1).max(20),
     children: z.coerce.number().int().min(0).max(20).default(0),
-    fullName: z.string().trim().min(2, "name_too_short").max(120),
+    lastName: z.string().trim().min(2, "last_name_too_short").max(60),
+    firstName: z.string().trim().min(2, "first_name_too_short").max(60),
+    idNumber: z
+      .string()
+      .transform((v) => v.replace(/[\s.-]/g, "").toUpperCase())
+      .pipe(z.string().regex(/^[A-Z0-9]{6,20}$/, "invalid_id_number")),
     phone: z
       .string()
       .trim()
@@ -44,6 +49,7 @@ export const reservationInput = z
     expectedTotal: z.coerce.number().nonnegative().optional(),
     acceptPolicies: z.literal(true, { message: "policies_required" }),
   })
-  .refine((v) => v.checkOut > v.checkIn, { message: "invalid_dates", path: ["checkOut"] });
+  .refine((v) => v.checkOut > v.checkIn, { message: "invalid_dates", path: ["checkOut"] })
+  .transform((v) => ({ ...v, fullName: `${v.lastName} ${v.firstName}` }));
 
 export type ReservationInput = z.infer<typeof reservationInput>;

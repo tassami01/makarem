@@ -27,12 +27,14 @@ export type AdminReservation = {
   guest_name: string;
   guest_phone: string;
   guest_email: string | null;
+  guest_id_number: string | null;
   check_in: string;
   check_out: string;
   nights: number;
   adults: number;
   children: number;
-  total_amount: number;
+  /** null: price not set yet (to agree with the guest). */
+  total_amount: number | null;
   currency: string;
   customer_note: string | null;
   admin_note: string | null;
@@ -65,12 +67,12 @@ export type Expense = {
 
 export type RoomBlock = { id: string; room_id: string; start_date: string; end_date: string; reason: string | null };
 
-const RES_SELECT = `id, reference, status, guest_name, guest_phone, guest_email, check_in, check_out, nights,
+const RES_SELECT = `id, reference, status, guest_name, guest_phone, guest_email, guest_id_number, check_in, check_out, nights,
   adults, children, total_amount, currency, customer_note, admin_note, source, created_at, room_id,
   room:rooms (id, label, title), room_type:room_types (id, name)`;
 
 function num<T extends { total_amount: unknown }>(r: T): T {
-  return { ...r, total_amount: Number(r.total_amount) };
+  return { ...r, total_amount: r.total_amount === null ? null : Number(r.total_amount) };
 }
 
 const ACTIVE: ReservationStatus[] = ["pending", "confirmed", "checked_in"];
@@ -168,7 +170,7 @@ export async function getReservationDetail(db: SupabaseClient, id: string) {
     reservation,
     payments: pays,
     paid,
-    balance: reservation.total_amount - paid,
+    balance: (reservation.total_amount ?? 0) - paid,
     events: (events.data ?? []) as {
       id: string; event: string; from_status: string | null; to_status: string | null;
       actor_label: string | null; details: Record<string, unknown> | null; created_at: string;

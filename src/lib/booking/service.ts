@@ -22,7 +22,7 @@ export async function searchRooms(q: { checkIn: string; checkOut: string; guests
     p_guests: q.guests,
   });
   if (error) fail(error);
-  return (data ?? []).map((r: RoomSearchResult) => ({ ...r, total_amount: Number(r.total_amount) }));
+  return (data ?? []).map((r: RoomSearchResult) => ({ ...r, total_amount: r.total_amount === null ? null : Number(r.total_amount) }));
 }
 
 export async function quoteRoom(roomId: string, checkIn: string, checkOut: string) {
@@ -56,11 +56,12 @@ export async function createReservation(input: ReservationInput) {
     p_note: input.note ?? null,
     p_expected_total: input.expectedTotal ?? null,
     p_arrival_window: input.arrivalWindow ?? null,
+    p_id_number: input.idNumber,
   });
   if (error) fail(error);
   const row = Array.isArray(data) ? data[0] : data;
   if (!row) throw new BookingError("generic");
-  return row as { reservation_id: string; reference: string; total_amount: number; status: string };
+  return row as { reservation_id: string; reference: string; total_amount: number | null; status: string };
 }
 
 export async function getPublicReservation(reference: string, phone: string): Promise<PublicReservation | null> {
@@ -69,5 +70,5 @@ export async function getPublicReservation(reference: string, phone: string): Pr
   if (error) fail(error);
   if (!data) return null;
   const r = data as PublicReservation;
-  return { ...r, total_amount: Number(r.total_amount) };
+  return { ...r, total_amount: r.total_amount === null ? null : Number(r.total_amount) };
 }

@@ -109,6 +109,13 @@ async function Confirmation({ params }: { params: Props["params"] }) {
         </dl>
 
         <div className="border-t border-line px-6 py-6 md:px-8">
+          {reservation.total_amount === null ? (
+            <p className="flex items-baseline justify-between gap-4">
+              <span className="text-xs uppercase tracking-[0.18em] text-sand">{dict.confirmation.total}</span>
+              <span className="text-end text-sm text-ivory">{dict.booking.priceByHotel}</span>
+            </p>
+          ) : (
+          <>
           <p className="label">{dict.booking.priceDetail}</p>
           <ul className="space-y-2 text-sm">
             {reservation.nightly_prices.map((n) => (
@@ -122,6 +129,8 @@ async function Confirmation({ params }: { params: Props["params"] }) {
             <span className="text-xs uppercase tracking-[0.18em] text-sand">{dict.confirmation.total}</span>
             <span className="display text-3xl text-wine tabular-nums">{money(reservation.total_amount)}</span>
           </p>
+          </>
+          )}
         </div>
       </div>
 

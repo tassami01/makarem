@@ -55,7 +55,7 @@ async function RoomDetail({ params }: { params: PageProps<"/[locale]/chambres/[s
   const wa = whatsappLink(settings.whatsapp_number, `${dict.whatsapp.defaultMessage} (${room.title}, n° ${room.label})`);
   const similar = rooms.filter((r) => r.id !== room.id && r.category.id === room.category.id).slice(0, 3);
   const cover = room.photos[0];
-  const bookable = price && !room.under_maintenance;
+  const bookable = !room.under_maintenance;
 
   return (
     <div>

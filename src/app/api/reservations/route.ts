@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
         console.error("[whatsapp] notification processing failed", e);
       }
     });
-    return Response.json({ reference: created.reference, total: Number(created.total_amount) }, { status: 201 });
+    return Response.json({ reference: created.reference, total: created.total_amount === null ? null : Number(created.total_amount) }, { status: 201 });
   } catch (e) {
     const code = e instanceof BookingError ? e.code : "generic";
     if (code === "generic") console.error("[booking] create failed", e);

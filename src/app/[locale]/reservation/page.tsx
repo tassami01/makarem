@@ -47,7 +47,7 @@ export default async function BookingPage({ params, searchParams }: Props) {
 async function Wizard({ locale, searchParams }: { locale: Locale; searchParams: Props["searchParams"] }) {
   const dict = getDictionary(locale);
   const [sp, rooms, settings] = await Promise.all([searchParams, getRooms(), getSettings()]);
-  const bookable = rooms.filter((r) => r.base_price !== null && !r.under_maintenance);
+  const bookable = rooms.filter((r) => !r.under_maintenance);
 
   if (bookable.length === 0) {
     const wa = whatsappLink(settings.whatsapp_number, dict.whatsapp.defaultMessage);
@@ -76,7 +76,7 @@ async function Wizard({ locale, searchParams }: { locale: Locale; searchParams: 
         roomSlug: one(sp.chambre),
         checkIn,
         checkOut: checkIn && checkOut && checkOut > checkIn ? checkOut : undefined,
-        adults: Math.max(1, intOr(one(sp.adultes), 2)),
+        adults: Math.max(1, intOr(one(sp.adultes), 1)),
         children: intOr(one(sp.enfants), 0),
       }}
     />

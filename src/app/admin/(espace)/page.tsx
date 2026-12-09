@@ -46,7 +46,7 @@ async function Board() {
   const { supabase } = await requireStaff();
   const today = motelToday();
   const [board, settings] = await Promise.all([getBoard(supabase, today), getSettings()]);
-  const money = (n: number) => formatMoney(n, settings.currency) ?? "—";
+  const money = (n: number | null) => formatMoney(n, settings.currency) ?? "prix à définir";
   const paid = await getPaidByReservation(supabase, [...board.inHouse, ...board.departures].map((r) => r.id));
 
   // State of each room tonight.
@@ -138,7 +138,7 @@ async function Board() {
           {board.departures.length === 0 ? <Empty>Aucun départ prévu aujourd’hui.</Empty> : (
             <ul className="divide-y divide-gold/10">
               {board.departures.map((r) => {
-                const due = r.total_amount - (paid.get(r.id) ?? 0);
+                const due = (r.total_amount ?? 0) - (paid.get(r.id) ?? 0);
                 return (
                   <GuestRow key={r.id} r={r} meta={due > 0 ? <span className="text-warning">Reste à payer : {money(due)}</span> : <span className="text-success">Réglé</span>}>
                     {r.status === "checked_in" && <StatusButton id={r.id} to="checked_out" label="Départ" tone="gold" size="sm" />}
@@ -176,7 +176,7 @@ async function Board() {
               </thead>
               <tbody className="divide-y divide-gold/10">
                 {board.inHouse.map((r) => {
-                  const due = r.total_amount - (paid.get(r.id) ?? 0);
+                  const due = (r.total_amount ?? 0) - (paid.get(r.id) ?? 0);
                   return (
                     <tr key={r.id} className="hover:bg-ivory/5">
                       <td className="px-5 py-3 font-display text-lg">{r.room?.label}</td>
