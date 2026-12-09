@@ -7,6 +7,8 @@ import { getDictionary } from "@/lib/i18n";
 import { SiteHeader } from "@/components/site/header";
 import { SiteFooter } from "@/components/site/footer";
 import { WhatsAppFloat } from "@/components/site/whatsapp-float";
+import { MetaPixel } from "@/components/analytics/meta-pixel";
+import { Suspense } from "react";
 import "../globals.css";
 
 export function generateStaticParams() {
@@ -42,6 +44,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
         <main id="contenu">{children}</main>
         <SiteFooter locale={locale} dict={dict} />
         <WhatsAppFloat dict={dict} />
+        <Suspense fallback={null}>
+          <MetaPixel />
+        </Suspense>
       </body>
     </html>
   );

@@ -12,6 +12,7 @@ import { RoomGallery } from "@/components/rooms/room-gallery";
 import { RoomImage } from "@/components/rooms/room-image";
 import { RoomCard } from "@/components/rooms/room-card";
 import { roomStyles } from "@/lib/data/styles";
+import { PixelEvent } from "@/components/analytics/meta-pixel";
 import { Reveal } from "@/components/ui/reveal";
 import { PageTransition } from "@/components/ui/page-transition";
 import { AmenityIcon } from "@/components/ui/amenity-icon";
@@ -60,6 +61,7 @@ async function RoomDetail({ params }: { params: PageProps<"/[locale]/chambres/[s
 
   return (
     <div>
+      <PixelEvent event="ViewContent" params={{ content_name: room.category.name, content_category: "chambre" }} />
       {/* Hero */}
       <section className="px-3 pt-3 md:px-5 md:pt-4">
         <div className="relative isolate flex min-h-[78svh] items-end overflow-hidden rounded-[2.25rem] md:rounded-[2.75rem]">

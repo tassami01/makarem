@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { addDays, formatDate, formatMoney, motelToday, nightsBetween } from "@/lib/booking/format";
 import { normalizePhone } from "@/lib/booking/phone";
+import { track } from "@/lib/analytics/pixel";
 import { useDictionary } from "@/lib/i18n/dictionaries";
 import type { Locale } from "@/lib/i18n/config";
 import type { Policy, Room, RoomSearchResult } from "@/lib/data/types";
@@ -206,6 +207,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
       });
       const data = (await res.json().catch(() => ({}))) as { reference?: string; error?: string; fields?: Record<string, string> };
       if (res.ok && data.reference) {
+        track("Lead", { content_name: room.category.name, content_category: "reservation", num_nights: nights });
         router.push(`/${locale}/reservation/${data.reference}`);
         return;
       }
@@ -237,6 +239,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
   function next() {
     setBanner(null);
     if (step === 2 && !validateDetails()) return;
+    if (step === 1 && room) track("InitiateCheckout", { content_name: room.category.name, num_nights: nights });
     goTo(Math.min(STEP_COUNT - 1, step + 1));
   }
   function back() {
