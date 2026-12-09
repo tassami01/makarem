@@ -16,6 +16,8 @@ export function RoomCard({
   currency,
   priority = false,
   tall = false,
+  count,
+  minPrice,
 }: {
   room: Room;
   locale: Locale;
@@ -23,8 +25,12 @@ export function RoomCard({
   currency: string;
   priority?: boolean;
   tall?: boolean;
+  /** Shown as a room style: category name, number of rooms of that style and lowest price. */
+  count?: number;
+  minPrice?: number | null;
 }) {
-  const price = formatMoney(room.base_price, currency, locale);
+  const asStyle = count !== undefined;
+  const price = formatMoney(asStyle ? minPrice : room.base_price, currency, locale);
   const cover = room.photos[0];
   return (
     <Link href={`/${locale}/chambres/${room.slug}`} transitionTypes={["room-open"]} className="card card-hover group flex h-full flex-col overflow-hidden p-2.5">
@@ -36,8 +42,8 @@ export function RoomCard({
             </div>
           </div>
         </ViewTransition>
-        <span className="glass-dark absolute start-3 top-3 rounded-full px-3 py-1 text-[0.62rem] uppercase tracking-[0.18em]">{room.category.name}</span>
-        {room.under_maintenance && (
+        {!asStyle && <span className="glass-dark absolute start-3 top-3 rounded-full px-3 py-1 text-[0.62rem] uppercase tracking-[0.18em]">{room.category.name}</span>}
+        {!asStyle && room.under_maintenance && (
           <span className="absolute end-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-[#f8f2e7]/90 px-3 py-1 text-[0.62rem] uppercase tracking-[0.14em] text-wine">
             <Wrench size={11} /> {dict.rooms.maintenance}
           </span>
@@ -49,14 +55,16 @@ export function RoomCard({
       <div className="flex flex-1 flex-col px-3.5 pb-3 pt-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[0.66rem] uppercase tracking-[0.2em] text-mist">N° {room.label}</p>
-            <h3 className="display mt-1 text-2xl leading-tight text-ivory">{room.title}</h3>
+            <p className="text-[0.66rem] uppercase tracking-[0.2em] text-mist">{asStyle ? dict.rooms.roomsOfStyle(count) : room.category.name}</p>
+            <h3 className="display mt-1 text-2xl leading-tight text-ivory">{asStyle ? room.category.name : room.title}</h3>
           </div>
           <span className="btn btn-outline min-h-10 shrink-0 px-0 w-10 group-hover:border-wine group-hover:bg-wine group-hover:text-[#f8f2e7]" aria-hidden="true">
             <span className="transition-transform duration-500 group-hover:-rotate-45">→</span>
           </span>
         </div>
-        {room.short_description && <p className="mt-3 line-clamp-2 text-sm text-sand">{room.short_description}</p>}
+        {(asStyle ? room.category.description || room.short_description : room.short_description) && (
+          <p className="mt-3 line-clamp-2 text-sm text-sand">{asStyle ? room.category.description || room.short_description : room.short_description}</p>
+        )}
         <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-sand">
           <li className="inline-flex items-center gap-1.5"><Users size={14} strokeWidth={1.25} className="text-gold" />{dict.rooms.people(room.capacity)}</li>
           {room.beds && <li className="inline-flex items-center gap-1.5"><BedDouble size={14} strokeWidth={1.25} className="text-gold" />{room.beds}</li>}

@@ -11,6 +11,7 @@ import { whatsappLink } from "@/lib/booking/phone";
 import { RoomGallery } from "@/components/rooms/room-gallery";
 import { RoomImage } from "@/components/rooms/room-image";
 import { RoomCard } from "@/components/rooms/room-card";
+import { roomStyles } from "@/lib/data/styles";
 import { Reveal } from "@/components/ui/reveal";
 import { PageTransition } from "@/components/ui/page-transition";
 import { AmenityIcon } from "@/components/ui/amenity-icon";
@@ -52,8 +53,8 @@ async function RoomDetail({ params }: { params: PageProps<"/[locale]/chambres/[s
   if (!room) notFound();
 
   const price = formatMoney(room.base_price, settings.currency, locale);
-  const wa = whatsappLink(settings.whatsapp_number, `${dict.whatsapp.defaultMessage} (${room.title}, n° ${room.label})`);
-  const similar = rooms.filter((r) => r.id !== room.id && r.category.id === room.category.id).slice(0, 3);
+  const wa = whatsappLink(settings.whatsapp_number, `${dict.whatsapp.defaultMessage} (${room.category.name})`);
+  const others = roomStyles(rooms).filter((x) => x.count > 0 && x.room.category.id !== room.category.id).slice(0, 3);
   const cover = room.photos[0];
   const bookable = !room.under_maintenance;
 
@@ -80,8 +81,8 @@ async function RoomDetail({ params }: { params: PageProps<"/[locale]/chambres/[s
             </Link>
             <div className="mt-6 grid items-end gap-6 lg:grid-cols-[1.5fr_1fr]">
               <div>
-                <p className="animate-rise delay-1 text-xs uppercase tracking-[0.24em] text-[#e2c68e]">{dict.booking.room} n° {room.label}</p>
-                <h1 className="headline animate-rise delay-1 mt-3 text-5xl text-[#f8f2e7] md:text-7xl">{room.title}</h1>
+                <p className="animate-rise delay-1 text-xs uppercase tracking-[0.24em] text-[#e2c68e]">{dict.rooms.roomsOfStyle(rooms.filter((r) => r.category.id === room.category.id && !r.under_maintenance).length)}</p>
+                <h1 className="headline animate-rise delay-1 mt-3 text-5xl text-[#f8f2e7] md:text-7xl">{room.category.name}</h1>
               </div>
               <div className="glass-dark animate-rise delay-2 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-[1.5rem] px-6 py-5 text-sm text-[#f8f2e7]/90">
                 <span className="inline-flex items-center gap-2"><Users size={16} strokeWidth={1.4} />{dict.rooms.people(room.capacity)}</span>
@@ -180,16 +181,16 @@ async function RoomDetail({ params }: { params: PageProps<"/[locale]/chambres/[s
           </aside>
         </div>
 
-        {similar.length > 0 && (
+        {others.length > 0 && (
           <section className="mt-24">
             <Reveal>
-              <p className="eyebrow">{room.category.name}</p>
-              <h2 className="headline mt-4 text-4xl text-ivory md:text-5xl">{dict.rooms.explore}</h2>
+              <p className="eyebrow">{dict.rooms.explore}</p>
+              <h2 className="headline mt-4 text-4xl text-ivory md:text-5xl">{dict.rooms.otherStyles}</h2>
             </Reveal>
             <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {similar.map((r, i) => (
-                <Reveal as="li" key={r.id} delay={i * 90}>
-                  <RoomCard room={r} locale={locale} dict={dict} currency={settings.currency} />
+              {others.map((x, i) => (
+                <Reveal as="li" key={x.room.category.id} delay={i * 90}>
+                  <RoomCard room={x.room} count={x.count} minPrice={x.minPrice} locale={locale} dict={dict} currency={settings.currency} />
                 </Reveal>
               ))}
             </ul>

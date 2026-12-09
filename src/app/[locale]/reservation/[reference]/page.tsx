@@ -92,7 +92,7 @@ async function Confirmation({ params }: { params: Props["params"] }) {
         </div>
 
         <dl className="divide-y divide-line px-6 text-sm md:px-8">
-          <Row label={dict.booking.room} value={reservation.room ? `${reservation.room.title} · n° ${reservation.room.label} · ${reservation.room_type.name}` : reservation.room_type.name} />
+          <Row label={dict.booking.room} value={reservation.room_type.name} />
           <Row
             label={dict.confirmation.stay}
             value={`${dict.booking.from} ${formatDate(reservation.check_in, locale)} ${dict.booking.to} ${formatDate(reservation.check_out, locale)} · ${dict.search.nights(reservation.nights)}`}

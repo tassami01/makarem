@@ -7,6 +7,7 @@ import { formatMoney, formatTime } from "@/lib/booking/format";
 import { whatsappLink } from "@/lib/booking/phone";
 import { BookingSearch } from "@/components/booking/booking-search";
 import { RoomCard } from "@/components/rooms/room-card";
+import { roomStyles } from "@/lib/data/styles";
 import { RoomImage } from "@/components/rooms/room-image";
 import { GalleryGrid } from "@/components/rooms/gallery-grid";
 import { Testimonials } from "@/components/site/testimonials";
@@ -32,7 +33,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const roomPhotos = rooms.flatMap((r) => r.photos.map((p) => ({ ...p, caption: r.title })));
   const heroUrl = storageUrl(settings.hero_image) ?? roomPhotos[0]?.url ?? null;
   const aboutPhotos = roomPhotos.filter((p) => p.url !== heroUrl).slice(0, 2);
-  const featured = rooms.filter((r) => !r.under_maintenance).slice(0, 6);
+  const featured = roomStyles(rooms).filter((x) => x.count > 0).slice(0, 6);
   const wa = whatsappLink(settings.whatsapp_number, dict.whatsapp.defaultMessage);
   const checkIn = formatTime(settings.check_in_time);
   const checkOut = formatTime(settings.check_out_time);
@@ -225,9 +226,9 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
             </Reveal>
             {featured.length > 0 ? (
               <ul className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {featured.map((r, i) => (
-                  <Reveal as="li" key={r.id} delay={(i % 3) * 90}>
-                    <RoomCard room={r} locale={locale} dict={dict} currency={settings.currency} />
+                {featured.map((x, i) => (
+                  <Reveal as="li" key={x.room.category.id} delay={(i % 3) * 90}>
+                    <RoomCard room={x.room} count={x.count} minPrice={x.minPrice} locale={locale} dict={dict} currency={settings.currency} />
                   </Reveal>
                 ))}
               </ul>

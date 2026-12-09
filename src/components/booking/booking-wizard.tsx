@@ -59,7 +59,6 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
   const [search, setSearch] = useState<Search>({ state: "idle" });
   const [roomId, setRoomId] = useState<string | undefined>(preselected?.id);
   const [nightly, setNightly] = useState<Nightly>([]);
-  const [category, setCategory] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ room: Room; index: number } | null>(null);
   const [details, setDetails] = useState<Details>({ firstName: "", lastName: "", idNumber: "", phone: "", email: "", note: "", arrival: "" });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({});
@@ -117,6 +116,10 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
         setSearch({ state: "ok", results: list });
         setRoomId((current) => {
           if (current && list.some((r) => r.room_id === current)) return current;
+          // The chosen room is taken: switch to another free room of the same style.
+          const style = current ? byId.get(current)?.category.id : undefined;
+          const same = style ? list.find((r) => byId.get(r.room_id)?.category.id === style) : undefined;
+          if (same) return same.room_id;
           if (preselected && current === preselected.id) setBanner(dict.booking.preselectedGone);
           return undefined;
         });
@@ -248,7 +251,29 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
 
   const freeRooms = results.map((r) => ({ result: r, room: byId.get(r.room_id)! }));
   const freeCategories = [...new Map(freeRooms.map(({ room: r }) => [r.category.id, r.category])).values()];
-  const visible = category ? freeRooms.filter((x) => x.room.category.id === category) : freeRooms;
+  // One card per room style; the motel's first free room of that style is booked.
+  const styles = freeCategories.map((c) => {
+    const list = freeRooms.filter((x) => x.room.category.id === c.id);
+    const priced = list.map((x) => x.result.total_amount).filter((n): n is number => n !== null);
+    return {
+      category: c,
+      list,
+      rep: list.find((x) => x.room.photos.length > 0) ?? list[0],
+      minTotal: priced.length === list.length && priced.length > 0 ? Math.min(...priced) : null,
+      capacity: Math.max(...list.map((x) => x.room.capacity)),
+    };
+  });
+
+  function pickStyle(list: { result: RoomSearchResult; room: Room }[]) {
+    const keep = list.find((x) => x.room.id === roomId);
+    const chosen = keep ?? [...list].sort((a, b) => (a.result.total_amount ?? 0) - (b.result.total_amount ?? 0))[0];
+    const cap = chosen.room.capacity;
+    setRoomId(chosen.room.id);
+    setGuests((g) => ({
+      adults: Math.min(g.adults, cap),
+      children: Math.max(0, Math.min(g.children, cap - Math.min(g.adults, cap))),
+    }));
+  }
 
   return (
     <div ref={top} className="grid scroll-mt-28 gap-8 lg:grid-cols-[1.65fr_1fr] lg:gap-10">
@@ -299,7 +324,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                 <p className="mt-3 max-w-xl text-sm text-sand">{dict.booking.whenWhoHint}</p>
                 {preselected && (
                   <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-wine/8 px-4 py-1.5 text-xs text-wine">
-                    <BedDouble size={14} /> {preselected.title} · n° {preselected.label}
+                    <BedDouble size={14} /> {preselected.category.name}
                   </p>
                 )}
                 <div className="mt-8 rounded-[1.5rem] border border-line bg-coal/80 p-5 md:p-7">
@@ -354,99 +379,81 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
                 )}
                 {search.state === "ok" && (
                   <>
-                    <p className="mt-6 text-xs uppercase tracking-[0.18em] text-gold" aria-live="polite">{dict.booking.roomsFor(results.length)}</p>
-                    {results.length === 0 ? (
+                    <p className="mt-6 text-xs uppercase tracking-[0.18em] text-gold" aria-live="polite">{dict.booking.stylesFor(styles.length)}</p>
+                    {styles.length === 0 ? (
                       <p className="mt-4 rounded-[1.5rem] border border-line bg-coal/80 px-6 py-10 text-center text-sm text-sand">{dict.booking.noRooms}</p>
                     ) : (
-                      <>
-                        {freeCategories.length > 1 && (
-                          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label={dict.rooms.filterLabel}>
-                            <button type="button" className="chip" aria-pressed={category === null} onClick={() => setCategory(null)}>
-                              {dict.rooms.all} <span className="opacity-60">{freeRooms.length}</span>
-                            </button>
-                            {freeCategories.map((c) => (
-                              <button key={c.id} type="button" className="chip" aria-pressed={category === c.id} onClick={() => setCategory(c.id)}>
-                                {c.name} <span className="opacity-60">{freeRooms.filter((x) => x.room.category.id === c.id).length}</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        <ul className="mt-6 grid gap-4" role="radiogroup" aria-label={dict.booking.chooseRoom}>
-                          {visible.map(({ result, room: r }) => {
-                            const on = r.id === roomId;
-                            return (
-                              <li key={r.id}>
-                                <div
-                                  className={`group grid gap-4 rounded-[1.5rem] border p-3 transition-[border-color,background-color,box-shadow] duration-500 sm:grid-cols-[13rem_1fr] ${
-                                    on ? "border-wine bg-coal shadow-[0_20px_50px_-30px_rgb(58_13_25/0.6)]" : "border-line bg-coal/70 hover:border-wine/40"
-                                  }`}
-                                >
-                                  <div className="relative aspect-[4/3] overflow-hidden rounded-[1.1rem] sm:aspect-auto sm:min-h-44">
-                                    <div className="zoom absolute inset-0">
-                                      <div className="absolute inset-0">
-                                        <RoomImage src={r.photos[0]?.url} alt={r.photos[0]?.alt ?? r.title} sizes="(min-width: 640px) 208px, 100vw" placeholderLabel={dict.rooms.photoSoon} />
-                                      </div>
+                      <ul className="mt-6 grid gap-4" role="radiogroup" aria-label={dict.booking.chooseRoom}>
+                        {styles.map(({ category: c, list, rep, minTotal, capacity }) => {
+                          const on = room?.category.id === c.id;
+                          const r = rep.room;
+                          const amenities = r.amenities;
+                          return (
+                            <li key={c.id}>
+                              <div
+                                className={`group grid gap-4 rounded-[1.5rem] border p-3 transition-[border-color,background-color,box-shadow] duration-500 sm:grid-cols-[13rem_1fr] ${
+                                  on ? "border-wine bg-coal shadow-[0_20px_50px_-30px_rgb(58_13_25/0.6)]" : "border-line bg-coal/70 hover:border-wine/40"
+                                }`}
+                              >
+                                <div className="relative aspect-[4/3] overflow-hidden rounded-[1.1rem] sm:aspect-auto sm:min-h-44">
+                                  <div className="zoom absolute inset-0">
+                                    <div className="absolute inset-0">
+                                      <RoomImage src={r.photos[0]?.url} alt={r.photos[0]?.alt ?? c.name} sizes="(min-width: 640px) 208px, 100vw" placeholderLabel={dict.rooms.photoSoon} />
                                     </div>
-                                    <span className="glass-dark absolute start-2.5 top-2.5 rounded-full px-2.5 py-0.5 text-[0.6rem] uppercase tracking-[0.16em]">{r.category.name}</span>
-                                    {r.photos.length > 0 && (
-                                      <button type="button" onClick={() => setLightbox({ room: r, index: 0 })} className="glass-dark absolute bottom-2.5 end-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.65rem]">
-                                        <Expand size={11} /> {r.photos.length}
-                                      </button>
-                                    )}
                                   </div>
-                                  <div className="flex flex-col px-1 pb-1 sm:py-1 sm:pe-2">
-                                    <p className="text-[0.64rem] uppercase tracking-[0.2em] text-mist">N° {r.label}</p>
-                                    <h3 className="display text-2xl leading-tight text-ivory">{r.title}</h3>
-                                    {r.short_description && <p className="mt-1.5 line-clamp-2 text-sm text-sand">{r.short_description}</p>}
-                                    <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-sand">
-                                      <span className="inline-flex items-center gap-1.5"><Users size={13} strokeWidth={1.25} className="text-gold" />{dict.rooms.people(r.capacity)}</span>
-                                      {r.beds && <span className="inline-flex items-center gap-1.5"><BedDouble size={13} strokeWidth={1.25} className="text-gold" />{r.beds}</span>}
-                                      {r.size_m2 && <span className="inline-flex items-center gap-1.5"><Maximize2 size={12} strokeWidth={1.25} className="text-gold" />{r.size_m2} m²</span>}
+                                  {r.photos.length > 0 && (
+                                    <button type="button" onClick={() => setLightbox({ room: r, index: 0 })} className="glass-dark absolute bottom-2.5 end-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.65rem]">
+                                      <Expand size={11} /> {r.photos.length}
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="flex flex-col px-1 pb-1 sm:py-1 sm:pe-2">
+                                  <p className="text-[0.64rem] uppercase tracking-[0.2em] text-mist">{dict.booking.roomsLeft(list.length)}</p>
+                                  <h3 className="display text-2xl leading-tight text-ivory">{c.name}</h3>
+                                  {(c.description || r.short_description) && <p className="mt-1.5 line-clamp-2 text-sm text-sand">{c.description || r.short_description}</p>}
+                                  <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-sand">
+                                    <span className="inline-flex items-center gap-1.5"><Users size={13} strokeWidth={1.25} className="text-gold" />{dict.rooms.people(capacity)}</span>
+                                    {r.beds && <span className="inline-flex items-center gap-1.5"><BedDouble size={13} strokeWidth={1.25} className="text-gold" />{r.beds}</span>}
+                                    {r.size_m2 && <span className="inline-flex items-center gap-1.5"><Maximize2 size={12} strokeWidth={1.25} className="text-gold" />{r.size_m2} m²</span>}
+                                  </p>
+                                  {amenities.length > 0 && (
+                                    <ul className="mt-3 flex flex-wrap gap-1.5">
+                                      {amenities.slice(0, 6).map((a) => (
+                                        <li key={a.id} className="inline-flex items-center gap-1.5 rounded-full bg-smoke/60 px-2.5 py-1 text-[0.68rem] text-sand">
+                                          <AmenityIcon name={a.icon} label={a.label} size={12} className="text-wine" />
+                                          {a.label}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                  <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
+                                    <p className="text-sand">
+                                      {minTotal === null ? (
+                                        <span className="text-sm text-ivory">{dict.booking.priceByHotelShort}</span>
+                                      ) : (
+                                        <>
+                                          <span className="text-xs">{dict.booking.fromPrice}</span>{" "}
+                                          <span className="display text-3xl text-wine tabular-nums">{money(minTotal)}</span>{" "}
+                                          <span className="text-xs">{dict.booking.forStay(nights)}</span>
+                                        </>
+                                      )}
                                     </p>
-                                    {r.amenities.length > 0 && (
-                                      <ul className="mt-3 flex flex-wrap gap-1.5">
-                                        {r.amenities.slice(0, 6).map((a) => (
-                                          <li key={a.id} className="inline-flex items-center gap-1.5 rounded-full bg-smoke/60 px-2.5 py-1 text-[0.68rem] text-sand">
-                                            <AmenityIcon name={a.icon} label={a.label} size={12} className="text-wine" />
-                                            {a.label}
-                                          </li>
-                                        ))}
-                                      </ul>
-                                    )}
-                                    <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
-                                      <p className="text-sand">
-                                        {result.total_amount === null ? (
-                                          <span className="text-sm text-ivory">{dict.booking.priceByHotelShort}</span>
-                                        ) : (
-                                          <>
-                                            <span className="display text-3xl text-wine tabular-nums">{money(result.total_amount)}</span>{" "}
-                                            <span className="text-xs">{dict.booking.forStay(result.nights)}</span>
-                                          </>
-                                        )}
-                                      </p>
-                                      <button
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={on}
-                                        onClick={() => {
-                                        setRoomId(r.id);
-                                        setGuests((g) => ({
-                                          adults: Math.min(g.adults, r.capacity),
-                                          children: Math.max(0, Math.min(g.children, r.capacity - Math.min(g.adults, r.capacity))),
-                                        }));
-                                      }}
-                                        className={`btn min-h-11 ${on ? "btn-gold" : "btn-outline"}`}
-                                      >
-                                        {on ? (<><Check size={15} strokeWidth={2} /> {dict.booking.selected}</>) : dict.booking.chooseThis}
-                                      </button>
-                                    </div>
+                                    <button
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={on}
+                                      onClick={() => pickStyle(list)}
+                                      className={`btn min-h-11 ${on ? "btn-gold" : "btn-outline"}`}
+                                    >
+                                      {on ? (<><Check size={15} strokeWidth={2} /> {dict.booking.selected}</>) : dict.booking.chooseThis}
+                                    </button>
                                   </div>
                                 </div>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
                     )}
                   </>
                 )}
@@ -536,7 +543,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
               <section>
                 <h2 className="headline text-3xl text-ivory md:text-4xl">{dict.booking.review}</h2>
                 <dl className="mt-8 divide-y divide-line border-y border-line text-sm">
-                  <ReviewRow label={dict.booking.room} value={`${room.title} · n° ${room.label} · ${room.category.name}`} onEdit={() => goTo(1)} editLabel={dict.booking.edit} />
+                  <ReviewRow label={dict.booking.room} value={room.category.name} onEdit={() => goTo(1)} editLabel={dict.booking.edit} />
                   <ReviewRow
                     label={dict.booking.dates}
                     value={`${dict.booking.from} ${formatDate(range.checkIn, locale)} ${dict.booking.to} ${formatDate(range.checkOut, locale)} · ${dict.search.nights(nights)}`}
@@ -608,8 +615,7 @@ export function BookingWizard({ locale, rooms, currency, horizonDays, policies, 
             <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_35%,rgb(34_7_15/0.85))]" />
             <div className="absolute inset-x-0 bottom-0 p-5">
               <p className="text-[0.68rem] uppercase tracking-[0.22em] text-[#e2c68e]">{dict.booking.yourStay}</p>
-              <p className="display mt-1 text-2xl text-[#f8f2e7]">{room ? room.title : "—"}</p>
-              {room && <p className="text-xs text-[#f8f2e7]/75">{room.category.name} · n° {room.label}</p>}
+              <p className="display mt-1 text-2xl text-[#f8f2e7]">{room ? room.category.name : "—"}</p>
             </div>
           </div>
           <div className="px-4 pb-4 pt-5">
