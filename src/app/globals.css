@@ -383,3 +383,4 @@ html.site .on-dark .btn-outline:not(:disabled):hover { border-color: #e2c68e; ba
 }
 .cal-sel { background: var(--color-gold); color: var(--color-ink); }
 html.site .cal-sel { background: var(--color-wine); color: #f8f2e7; }
+.hero-head .accent { color: #e2c68e; }

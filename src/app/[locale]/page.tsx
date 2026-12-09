@@ -62,9 +62,10 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
               <BrandBackdrop />
             )}
             <div className="absolute inset-0 -z-0 bg-[linear-gradient(180deg,rgb(34_7_15/0.45)_0%,rgb(34_7_15/0.05)_35%,rgb(34_7_15/0.25)_60%,rgb(34_7_15/0.85)_100%)]" />
+            <div className="absolute inset-0 -z-0 bg-[linear-gradient(90deg,rgb(34_7_15/0.6)_0%,rgb(34_7_15/0.25)_40%,transparent_65%)]" />
 
             <div className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end px-5 pb-8 pt-32 md:px-10 md:pb-10">
-              <div className="grid items-end gap-8 lg:grid-cols-[1.5fr_1fr]">
+              <div className="grid items-end gap-8 lg:block">
                 <div>
                   <p className="animate-rise inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 text-[0.68rem] uppercase tracking-[0.22em] text-[#f8f2e7] backdrop-blur">
                     <MapPin size={13} strokeWidth={1.5} /> {dict.hero.eyebrow}
@@ -74,10 +75,10 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
                     a={h.titleA}
                     accent={h.titleAccent}
                     b={h.titleB}
-                    className="animate-rise delay-1 mt-6 max-w-4xl text-[2.9rem] text-[#f8f2e7] [&_.accent]:text-[#e2c68e] sm:text-7xl lg:text-[6.2rem]"
+                    className="hero-head animate-rise delay-1 mt-6 max-w-3xl text-[2.9rem] text-[#f8f2e7] sm:text-7xl lg:text-[5.4rem]"
                   />
                 </div>
-                <div className="glass-dark animate-rise delay-2 rounded-[1.75rem] p-6 md:p-7 lg:mb-3">
+                <div className="glass-dark animate-rise delay-2 rounded-[1.75rem] p-6 md:p-7 lg:absolute lg:end-10 lg:top-28 lg:w-[360px]">
                   <p className="text-[0.95rem] leading-relaxed text-[#f8f2e7]/90">{settings.tagline ?? h.panel}</p>
                   <div className="mt-6 flex flex-wrap gap-3">
                     <Link href={`/${locale}/reservation`} className="btn btn-light pe-7 ps-6">

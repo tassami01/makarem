@@ -64,8 +64,11 @@ export async function getServices(): Promise<Amenity[]> {
 // ---------------------------------------------------------------------------
 // Rooms (each room is bookable on its own)
 // ---------------------------------------------------------------------------
+/** Public URL of an uploaded photo. Paths starting with "/" are images shipped with the site (public/). */
 export function storageUrl(path: string | null | undefined) {
-  return path ? `${publicEnv.supabaseUrl}/storage/v1/object/public/room-photos/${path}` : null;
+  if (!path) return null;
+  if (path.startsWith("/")) return path;
+  return `${publicEnv.supabaseUrl}/storage/v1/object/public/room-photos/${path}`;
 }
 
 type RoomJson = Omit<Room, "photos" | "base_price" | "size_m2"> & {
